@@ -1,7 +1,13 @@
 import asyncio
 import json
 import os
+from pathlib import Path
 import secrets
+import sys
+
+_BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
+if str(_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_DIR))
 
 import aiohttp
 from fastapi import Depends, FastAPI, HTTPException, Request

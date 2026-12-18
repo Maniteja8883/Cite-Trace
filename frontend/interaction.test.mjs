@@ -1,6 +1,6 @@
 // Node 24+ DOM checks. Transpile the actual TSX without a browser or hosted credentials.
 import { registerHooks } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
@@ -28,8 +28,10 @@ window.matchMedia = () => ({
 });
 registerHooks({
   resolve(name, ctx, next) {
-    if (ctx.parentURL?.includes("/src/") && /^\.\/\w+$/.test(name))
-      name += name === "./api" ? ".ts" : ".tsx";
+    if (ctx.parentURL?.includes("/src/") && /^\.\/\w+$/.test(name)) {
+      const tsPath = new URL(name + ".ts", ctx.parentURL);
+      name += existsSync(tsPath) ? ".ts" : ".tsx";
+    }
     return next(name, ctx);
   },
   load(url, ctx, next) {
@@ -338,5 +340,23 @@ for (const width of [320, 390, 660, 768, 1024, 1440]) {
   assert(grid(".diff", width).startsWith(width <= 660 ? "1fr" : "repeat(2"));
 }
 console.log("PASS responsive workflow, comparison and preview CSS breakpoints");
+const { QuickApp } = await import("./src/QuickApp.tsx");
+document.getElementById("root")?.replaceChildren();
+mount.replaceChildren();
+const quickMount = document.createElement("div");
+document.body.append(quickMount);
+createRoot(quickMount).render(h(QueryClientProvider, { client: cache }, h(QuickApp, {})));
+await wait(() => quickMount.textContent.includes("Scan"));
+assert(quickMount.textContent.includes("Connect MCP"));
+assert(!quickMount.textContent.includes("Load Demo Site"));
+assert(!quickMount.textContent.includes("Try example.com"));
+const quickAudit = await axe.run(document, {
+  rules: { "color-contrast": { enabled: false } },
+});
+assert.deepEqual(
+  quickAudit.violations.map((v) => v.id),
+  [],
+);
+console.log("PASS minimal QuickApp render and DOM accessibility");
 window.close();
 process.exit(0);

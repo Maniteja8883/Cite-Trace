@@ -11,11 +11,12 @@ from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from services.intelligence import Failure, Options, Producer, configured
-from services import execution_routes, grounded, preview
+from services import execution_routes, grounded, preview, quick_routes
 from services.dashboard import router
 from state.auth import demo_sessions
 from state.database import setting
@@ -61,6 +62,7 @@ app = FastAPI(openapi_url=None if os.getenv("RM_ENV") == "production" else "/ope
 configure_cors(app)
 app.include_router(router)
 app.include_router(execution_routes.router)
+app.include_router(quick_routes.router)
 ROOT = "/api/v1/workspaces/{workspace_id}/websites/{website_id}/audits"
 
 
@@ -256,3 +258,26 @@ def learning_replay():
     folder = Path(__file__).resolve().parents[1] / "frontend"
     return [json.loads((folder / name).read_bytes())
             for name in ("learning.json", "learning-initial.json")]
+
+
+_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+if (_DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=_DIST / "assets"), name="assets")
+
+
+@app.get("/rankmemory.svg", include_in_schema=False)
+def favicon():
+    svg = _DIST / "rankmemory.svg"
+    if svg.is_file():
+        return FileResponse(svg, media_type="image/svg+xml")
+    return JSONResponse({"error": "Not found"}, status_code=404)
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/comparison", include_in_schema=False)
+@app.get("/workspace", include_in_schema=False)
+def spa_index():
+    index = _DIST / "index.html"
+    if index.is_file():
+        return FileResponse(index, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"status": "api_only", "message": "Run vite build in frontend/ to generate dist/."}, status_code=200)

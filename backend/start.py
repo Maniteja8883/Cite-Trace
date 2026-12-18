@@ -56,6 +56,8 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
+    from dotenv import load_dotenv
+    load_dotenv(BACKEND / ".env", override=False)
     _prepare_ca_file()
     os.environ.setdefault("RM_ENV", "production")
     port = int(os.environ.get("PORT", "8000"))

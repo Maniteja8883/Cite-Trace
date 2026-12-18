@@ -41,6 +41,7 @@ import {
   type Score,
 } from "./api";
 import { Overview, Recommendations, Executions, Timeline, Lab } from "./panels";
+import { QuickApp } from "./QuickApp";
 import { Busy, Note } from "./status";
 import "./style.css";
 
@@ -886,8 +887,10 @@ createRoot(document.getElementById("root")!).render(
           </nav>
           <Lab />
         </main>
-      ) : (
+      ) : location.pathname.replace(/\/$/, "") === "/workspace" ? (
         <App />
+      ) : (
+        <QuickApp />
       )}
     </QueryClientProvider>
   </MotionConfig>,

@@ -8,9 +8,14 @@ from uuid import UUID
 from urllib.parse import urlsplit
 
 import httpx
-from keyring.backends.Windows import WinVaultKeyring
+import keyring
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
+
+if sys.platform == 'win32':
+    from keyring.backends.Windows import WinVaultKeyring
+else:
+    WinVaultKeyring = keyring.get_keyring
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
@@ -95,7 +100,7 @@ class Session:
         token = getpass.getpass('Supabase user access token (hidden): ')
         self.verifier.subject(token)
         self.vault.set_password(self.key, 'supabase-user', token)
-        print('User session saved to Windows Credential Manager; renew when expired.')
+        print('User session saved to system credential store; renew when expired.')
 
 
 class Adapter:

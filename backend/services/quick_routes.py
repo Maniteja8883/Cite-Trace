@@ -1,0 +1,152 @@
+"""Zero-login quick scan, Fix Pack generation, demo site, and history endpoints."""
+from __future__ import annotations
+
+import asyncio
+
+from pathlib import Path
+import sys
+
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from services import quick_flow
+
+router = APIRouter(tags=["quick"])
+
+
+class UrlInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    url: str = Field(min_length=1, max_length=500)
+
+
+@router.get("/api/v1/quick/mcp-config")
+def mcp_config():
+    backend_dir = Path(__file__).resolve().parents[1]
+    script_path = str(backend_dir / "rankmemory_mcp.py")
+    mac_py = str(backend_dir / ".venv" / "bin" / "python")
+    win_py = str(backend_dir / ".venv" / "Scripts" / "python.exe").replace("/", "\\")
+    win_script = script_path.replace("/", "\\")
+    is_win = sys.platform == "win32"
+    active_cmd = win_py if is_win else mac_py
+    active_script = win_script if is_win else script_path
+    universal = {
+        "mcpServers": {
+            "rankmemory": {
+                "command": active_cmd,
+                "args": [active_script, "--api", "http://127.0.0.1:8000"],
+            }
+        }
+    }
+    return {
+        "server_name": "rankmemory",
+        "tools": [
+            "scan_url",
+            "generate_fix_pack",
+            "recall_seo_memory",
+            "get_fix_history",
+            "reset_demo_site",
+        ],
+        "universal_config": universal,
+        "macos_config": {
+            "mcpServers": {
+                "rankmemory": {
+                    "command": mac_py,
+                    "args": [script_path, "--api", "http://127.0.0.1:8000"],
+                }
+            }
+        },
+        "windows_config": {
+            "mcpServers": {
+                "rankmemory": {
+                    "command": win_py,
+                    "args": [win_script, "--api", "http://127.0.0.1:8000"],
+                }
+            }
+        },
+    }
+
+
+@router.get("/demo-site", response_class=HTMLResponse, include_in_schema=False)
+def serve_demo_site():
+    return HTMLResponse(quick_flow.get_demo_html(), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/api/v1/quick/demo-site/reset")
+def reset_demo_site():
+    html_text = quick_flow.reset_demo_html()
+    evaluated = quick_flow.evaluate_html_checks(html_text, quick_flow.DEMO_URL, robots_ok=True, sitemap_ok=False)
+    return {
+        "status": "reset",
+        "url": quick_flow.DEMO_URL,
+        "score": evaluated["score"],
+        "failing_count": evaluated["failing_count"],
+    }
+
+
+@router.post("/api/v1/quick/seed-hindsight")
+async def seed_hindsight():
+    return await asyncio.to_thread(quick_flow.ensure_hindsight_seeded)
+
+
+@router.post("/api/v1/quick/scan")
+async def quick_scan(body: UrlInput):
+    try:
+        result = await quick_flow.scan_target(body.url)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    result.pop("_html", None)
+    result.pop("_robots_ok", None)
+    result.pop("_sitemap_ok", None)
+    result["history"] = quick_flow.get_history()
+    return result
+
+
+@router.post("/api/v1/quick/fix-pack")
+async def quick_fix_pack(body: UrlInput):
+    try:
+        return await quick_flow.generate_fix_pack(body.url)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@router.get("/api/v1/quick/fix-packs/{pack_id}.zip")
+def download_fix_pack(pack_id: str):
+    built = quick_flow.build_fix_pack_zip(pack_id)
+    if built is None:
+        return JSONResponse({"error": "Fix pack not found"}, status_code=404)
+    payload, filename = built
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/api/v1/quick/history")
+def quick_history(domain: str | None = None):
+    return {"events": quick_flow.get_history(domain)}
+
+
+class OutcomeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    url: str = Field(min_length=1, max_length=500)
+    tactic: str = Field(min_length=1, max_length=120)
+    score_before: int = Field(ge=0, le=100)
+    score_after: int = Field(ge=0, le=100)
+    evidence: str = Field(min_length=1, max_length=300)
+
+
+@router.post("/api/v1/quick/outcomes")
+async def record_outcome(body: OutcomeInput):
+    try:
+        return await asyncio.to_thread(
+            quick_flow.record_negative_outcome,
+            body.url,
+            body.tactic,
+            body.score_before,
+            body.score_after,
+            body.evidence,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)

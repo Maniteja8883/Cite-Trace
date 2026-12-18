@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 const proxy = {
   "/api/": "http://127.0.0.1:8000",
   "/preview/learning": "http://127.0.0.1:8000",
+  "/demo-site": "http://127.0.0.1:8000",
 };
 export default defineConfig({
   plugins: [react(), tailwindcss()],

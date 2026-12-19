@@ -11,6 +11,7 @@ import sys
 
 import httpx
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -110,9 +111,32 @@ class QuickBridge:
         return {"events": await asyncio.to_thread(quick_flow.get_history, domain)}
 
 
-def create_server(bridge: QuickBridge | None = None, *, streamable_http_path: str = "/") -> FastMCP:
+def create_server(
+    bridge: QuickBridge | None = None,
+    *,
+    streamable_http_path: str = "/",
+    stateless_http: bool = False,
+) -> FastMCP:
     adapter = bridge or QuickBridge()
-    app = FastMCP("RankMemory", streamable_http_path=streamable_http_path)
+    allowed_hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*", "rankmemory-api.onrender.com", "*.onrender.com", "testserver"]
+    render_host = (os.environ.get("RENDER_EXTERNAL_HOSTNAME") or "").strip()
+    if render_host and render_host not in allowed_hosts:
+        allowed_hosts.append(render_host)
+    extra_hosts = os.environ.get("RANKMEMORY_MCP_ALLOWED_HOSTS", "")
+    for item in extra_hosts.split(","):
+        cleaned = item.strip()
+        if cleaned and cleaned not in allowed_hosts:
+            allowed_hosts.append(cleaned)
+    transport_sec = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=allowed_hosts,
+    )
+    app = FastMCP(
+        "RankMemory",
+        streamable_http_path=streamable_http_path,
+        stateless_http=stateless_http,
+        transport_security=transport_sec,
+    )
     read_hint = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
     write_hint = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 

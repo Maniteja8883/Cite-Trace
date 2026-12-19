@@ -59,7 +59,7 @@ def configure_cors(target: FastAPI, raw: str | None = None) -> list[str]:
     return origins
 
 
-_mcp_server = create_mcp_server(streamable_http_path="/")
+_mcp_server = create_mcp_server(streamable_http_path="/", stateless_http=True)
 
 
 @asynccontextmanager
@@ -290,7 +290,7 @@ def favicon():
     return JSONResponse({"error": "Not found"}, status_code=404)
 
 
-@app.get("/", include_in_schema=False)
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
 @app.get("/comparison", include_in_schema=False)
 @app.get("/workspace", include_in_schema=False)
 def spa_index():

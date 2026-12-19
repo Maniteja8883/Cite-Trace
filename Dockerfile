@@ -6,8 +6,7 @@ RUN npm ci
 COPY frontend/ ./
 RUN ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vite build
 
-ARG PYTHON_IMAGE=python:3.15-slim
-FROM ${PYTHON_IMAGE}
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

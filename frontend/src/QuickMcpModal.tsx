@@ -69,16 +69,26 @@ export function QuickMcpModal({
     }
   }, [open]);
 
+  const liveHttpUrl = config?.http_mcp_url || `${window.location.origin}/mcp`;
+  const isLocalHttp = liveHttpUrl.startsWith("http://127.0.0.1") || liveHttpUrl.startsWith("http://localhost");
   const jsonPayload =
     clientTab === "http"
-      ? [
-          `# Local Streamable HTTP MCP Endpoint (requires ./run.sh running)`,
-          config?.http_mcp_url || "http://127.0.0.1:8000/mcp",
-          "",
-          "# Expose safely over HTTPS for ChatGPT / Claude.ai Web Connectors:",
-          "npx cloudflared tunnel --url http://127.0.0.1:8000",
-          "# Then paste: https://<random-subdomain>.trycloudflare.com/mcp",
-        ].join("\n")
+      ? isLocalHttp
+        ? [
+            `# Local Streamable HTTP MCP Endpoint`,
+            liveHttpUrl,
+            "",
+            "# Expose over HTTPS for ChatGPT / Claude Web Connectors:",
+            "npx cloudflared tunnel --url http://127.0.0.1:8000",
+            "# Then connect: https://<random-subdomain>.trycloudflare.com/mcp",
+          ].join("\n")
+        : [
+            `# Public Streamable HTTP MCP Endpoint`,
+            liveHttpUrl,
+            "",
+            `# Prompt to give your AI assistant once connected:`,
+            `Use the RankMemory MCP tool scan_url to audit https://example.com, check blocked_tactics from Hindsight, and run generate_fix_pack.`,
+          ].join("\n")
       : JSON.stringify(
           platform === "macos"
             ? config?.macos_config || {

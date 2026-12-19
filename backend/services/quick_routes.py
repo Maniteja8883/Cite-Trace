@@ -9,7 +9,7 @@ import re
 import secrets
 import sys
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -24,7 +24,7 @@ class UrlInput(BaseModel):
 
 
 @router.get("/api/v1/quick/mcp-config")
-def mcp_config():
+def mcp_config(request: Request):
     backend_dir = Path(__file__).resolve().parents[1]
     script_path = str(backend_dir / "rankmemory_mcp.py")
     mac_py = str(backend_dir / ".venv" / "bin" / "python")
@@ -33,17 +33,22 @@ def mcp_config():
     is_win = sys.platform == "win32"
     active_cmd = win_py if is_win else mac_py
     active_script = win_script if is_win else script_path
+    base_origin = str(request.base_url).rstrip("/")
+    fwd_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    if fwd_proto == "https" and base_origin.startswith("http://"):
+        base_origin = "https://" + base_origin[len("http://"):]
+    api_target = base_origin if base_origin else "http://127.0.0.1:8000"
     universal = {
         "mcpServers": {
             "rankmemory": {
                 "command": active_cmd,
-                "args": [active_script, "--api", "http://127.0.0.1:8000"],
+                "args": [active_script, "--api", api_target],
             }
         }
     }
     return {
         "server_name": "rankmemory",
-        "http_mcp_url": "http://127.0.0.1:8000/mcp",
+        "http_mcp_url": f"{api_target}/mcp",
         "tools": [
             "scan_url",
             "generate_fix_pack",
@@ -56,7 +61,7 @@ def mcp_config():
             "mcpServers": {
                 "rankmemory": {
                     "command": mac_py,
-                    "args": [script_path, "--api", "http://127.0.0.1:8000"],
+                    "args": [script_path, "--api", api_target],
                 }
             }
         },
@@ -64,7 +69,7 @@ def mcp_config():
             "mcpServers": {
                 "rankmemory": {
                     "command": win_py,
-                    "args": [win_script, "--api", "http://127.0.0.1:8000"],
+                    "args": [win_script, "--api", api_target],
                 }
             }
         },

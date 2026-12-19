@@ -64,7 +64,10 @@ _mcp_server = create_mcp_server(streamable_http_path="/")
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI):
+    import sys
+    print("[api] entering lifespan", file=sys.stderr, flush=True)
     async with _mcp_server.session_manager.run():
+        print("[api] lifespan active", file=sys.stderr, flush=True)
         yield
 
 

@@ -26,7 +26,7 @@ def _prepare_ca_file() -> None:
 
 def _wait_for_analyzer(token: str, proc: subprocess.Popen) -> None:
     req = Request("http://127.0.0.1:8001/health", headers={"Authorization": f"Bearer {token}"})
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise RuntimeError(f"Colocated analyzer exited early with code {proc.returncode}")
@@ -62,6 +62,7 @@ def main() -> int:
     os.environ.setdefault("RM_ENV", "production")
     port = int(os.environ.get("PORT", "8000"))
     host = os.environ.get("RM_BIND_HOST", "0.0.0.0")
+    print(f"[start] env={os.environ.get('RM_ENV')} host={host} port={port} audit_mode={os.environ.get('RM_AUDIT_MODE')}", file=sys.stderr, flush=True)
 
     analyzer_proc: subprocess.Popen | None = None
     if os.environ.get("RM_AUDIT_MODE") == "real" and os.environ.get("RM_COLOCATE_ANALYZER", "1") == "1":
@@ -74,6 +75,7 @@ def main() -> int:
             "RM_AUDIT_TOKEN",
         ) if key in os.environ}
         env["PYTHONPATH"] = f"{BACKEND}{os.pathsep}{ROOT}"
+        print("[start] launching colocated analyzer on 127.0.0.1:8001", file=sys.stderr, flush=True)
         analyzer_proc = subprocess.Popen(
             [
                 sys.executable, "-B", "-m", "uvicorn", "analyzer.api:app",
@@ -84,12 +86,14 @@ def main() -> int:
         )
         try:
             _wait_for_analyzer(token, analyzer_proc)
+            print("[start] analyzer healthy", file=sys.stderr, flush=True)
         except BaseException:
             _stop_analyzer(analyzer_proc)
             raise
 
     try:
         import uvicorn
+        print(f"[start] launching api:app on {host}:{port}", file=sys.stderr, flush=True)
         uvicorn.run("api:app", host=host, port=port, proxy_headers=True)
     finally:
         if analyzer_proc is not None:

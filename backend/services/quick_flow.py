@@ -41,12 +41,12 @@ from services.identity import canonical_domain, url_domain
 from services.memory_router import MemoryScope
 
 BACKEND = ROOT / "backend"
-HISTORY_FILE = BACKEND / ".rankmemory_quick_history.json"
-DEMO_STATE_FILE = BACKEND / ".rankmemory_demo_site.json"
+HISTORY_FILE = BACKEND / ".citetrace_quick_history.json"
+DEMO_STATE_FILE = BACKEND / ".citetrace_demo_site.json"
 SYNTHETIC_FIXTURE = BACKEND / "fixtures" / "synthetic_experiments.json"
 
-DEMO_DOMAIN = "demo.rankmemory.local"
-DEMO_URL = "https://demo.rankmemory.local/"
+DEMO_DOMAIN = "demo.citetrace.local"
+DEMO_URL = "https://demo.citetrace.local/"
 DEMO_TITLE_GOOD = "NovaDeploy — Zero-Config Cloud Hosting for Small Teams"  # 53 chars
 DEMO_DESC_GOOD = (
     "Deploy web apps, APIs, and background workers in seconds with automatic TLS, "
@@ -65,7 +65,7 @@ INITIAL_DEMO_HTML = """<!DOCTYPE html>
   <meta property="og:title" content="NovaDeploy — Cloud Hosting">
   <meta property="og:description" content="Deploy web apps in seconds with automatic TLS and predictable pricing.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="https://demo.rankmemory.local/">
+  <link rel="canonical" href="https://demo.citetrace.local/">
   <title>NovaDeploy</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 780px; margin: 48px auto; padding: 0 20px; color: #16181d; line-height: 1.6; }
@@ -476,7 +476,7 @@ def is_demo_target(raw_url: str) -> bool:
     cleaned = raw_url.strip().lower()
     return (
         cleaned in ("demo", "demo-site", "demo://site", DEMO_DOMAIN, DEMO_URL.rstrip("/"), DEMO_URL)
-        or "demo.rankmemory.local" in cleaned
+        or "demo.citetrace.local" in cleaned
         or cleaned.endswith("/demo-site")
     )
 
@@ -669,7 +669,7 @@ def _seed_records() -> list[OptimizationOutcome]:
 
 
 def ensure_hindsight_seeded() -> dict:
-    """Ensure exp-001..exp-003 (especially negative exp-002) exist in Hindsight for demo.rankmemory.local."""
+    """Ensure exp-001..exp-003 (especially negative exp-002) exist in Hindsight for demo.citetrace.local."""
     scope = MemoryScope(DEMO_DOMAIN, test_mode=True)
     result = {"bank_id": scope.bank_id, "seeded": [], "hindsight_live": False, "error": None}
     try:
@@ -745,9 +745,14 @@ def recall_hindsight_for_domain(domain: str) -> dict:
         })
 
     blocked_tactics = []
-    for fact in recalled:
+    # Prefer matching explicit exp-002 (or extracting exp-002 from recalled fact text) over generic negative facts.
+    ordered_recalled = sorted(
+        recalled,
+        key=lambda f: 0 if "exp-002" in (f.get("experiment_id") or "") or "exp-002" in (f.get("text") or "").lower() else 1,
+    )
+    for fact in ordered_recalled:
         txt = (fact.get("text") or "").lower()
-        exp_id = fact.get("experiment_id") or ""
+        exp_id = fact.get("experiment_id") or ("exp-002" if "exp-002" in txt else "")
         is_positive_fix = (
             fact.get("outcome") == "positive"
             or exp_id.startswith("fix-")
@@ -807,7 +812,7 @@ def record_negative_outcome(url: str, tactic: str, score_before: int, score_afte
         data_mode="synthetic",
         domain=norm,
         affected_url=target_url,
-        source="RankMemory outcome tracker",
+        source="Cite Trace outcome tracker",
         measurement_verified=False,
         causality_verified=False,
     )
@@ -852,7 +857,7 @@ def _record_fix_to_hindsight(domain: str, url: str, summary: str, score_before: 
         data_mode="synthetic",
         domain=norm,
         affected_url=url,
-        source="RankMemory Fix Pack rescan",
+        source="Cite Trace Fix Pack rescan",
         measurement_verified=False,
         causality_verified=False,
     )
@@ -894,7 +899,7 @@ async def _ssrf_safe_fetch_html(target_url: str) -> tuple[str, int, str | None, 
     loop = asyncio.get_running_loop()
     tls_ctx = ssl.create_default_context(cafile=certifi.where())
     headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; RankMemoryBot/1.0; +https://rankmemory.local)",
+        "User-Agent": "Mozilla/5.0 (compatible; CiteTraceBot/1.0; +https://citetrace.local)",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
     timeout = aiohttp.ClientTimeout(total=10, connect=4)
@@ -1600,7 +1605,7 @@ async def generate_fix_pack(raw_url: str) -> dict:
     }
 
     changes_md_lines = [
-        f"# RankMemory Fix Pack — {scan['domain']}",
+        f"# Cite Trace Fix Pack — {scan['domain']}",
         "",
         f"- **Target URL:** {scan['url']}",
         f"- **Execution Mode:** `{scan['mode'].upper()}` — {disclaimer}",
@@ -1674,7 +1679,7 @@ async def generate_fix_pack(raw_url: str) -> dict:
     }
     append_history_event(event)
 
-    pack_dir = BACKEND / ".rankmemory_fix_packs"
+    pack_dir = BACKEND / ".citetrace_fix_packs"
     pack_dir.mkdir(exist_ok=True)
     entry = {
         "domain": scan["domain"],
@@ -1705,7 +1710,7 @@ def build_fix_pack_zip(pack_id: str) -> tuple[bytes, str] | None:
         return None
     entry = _FIX_PACK_CACHE.get(pack_id)
     if entry is None:
-        disk_file = BACKEND / ".rankmemory_fix_packs" / f"{pack_id}.json"
+        disk_file = BACKEND / ".citetrace_fix_packs" / f"{pack_id}.json"
         if disk_file.exists():
             entry = json.loads(disk_file.read_text(encoding="utf-8"))
     if not entry:
@@ -1721,5 +1726,5 @@ def build_fix_pack_zip(pack_id: str) -> tuple[bytes, str] | None:
             zf.writestr("robots-ai.txt", entry["robots_ai_txt"])
         if entry.get("sitemap_xml"):
             zf.writestr("sitemap.xml", entry["sitemap_xml"])
-    filename = f"rankmemory-fix-pack-{entry['domain']}.zip"
+    filename = f"citetrace-fix-pack-{entry['domain']}.zip"
     return buf.getvalue(), filename

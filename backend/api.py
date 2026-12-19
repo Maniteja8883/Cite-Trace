@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from services.intelligence import Failure, Options, Producer, configured
-from rankmemory_mcp import create_server as create_mcp_server
+from citetrace_mcp import create_server as create_mcp_server
 from services import execution_routes, grounded, preview, quick_routes
 from services.dashboard import router
 from state.auth import demo_sessions
@@ -87,7 +87,7 @@ ROOT = "/api/v1/workspaces/{workspace_id}/websites/{website_id}/audits"
 def health():
     return {
         "status": "ok",
-        "service": "rankmemory-api",
+        "service": "citetrace-api",
         "audit_mode": os.getenv("RM_AUDIT_MODE", "mock"),
         "preview_mode": os.getenv("RM_PREVIEW_MODE", "mock"),
     }
@@ -122,7 +122,7 @@ async def readiness():
             raise ValueError("Invalid Hindsight URL")
     except Exception:
         return JSONResponse({"status": "unavailable", "error_code": "service_unready"}, status_code=503)
-    return {"status": "ready", "service": "rankmemory-api"}
+    return {"status": "ready", "service": "citetrace-api"}
 
 
 @app.exception_handler(Failure)
@@ -282,9 +282,9 @@ if (_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=_DIST / "assets"), name="assets")
 
 
-@app.get("/rankmemory.svg", include_in_schema=False)
+@app.get("/citetrace.svg", include_in_schema=False)
 def favicon():
-    svg = _DIST / "rankmemory.svg"
+    svg = _DIST / "citetrace.svg"
     if svg.is_file():
         return FileResponse(svg, media_type="image/svg+xml")
     return JSONResponse({"error": "Not found"}, status_code=404)

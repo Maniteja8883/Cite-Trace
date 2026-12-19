@@ -1,1 +1,1 @@
-"""RankMemory transactional application state."""
+"""Cite Trace transactional application state."""

@@ -83,7 +83,7 @@ def payload(target: Target, system: str, data: dict, options: Options,
                                    if options.tool_mode == "named" else options.tool_mode)
         elif options.format == "schema":
             body["response_format"] = {"type": "json_schema", "json_schema": {
-                "name": "rankmemory_response", "strict": True, "schema": spec}}
+                "name": "citetrace_response", "strict": True, "schema": spec}}
         else:
             if options.format == "json":
                 body["response_format"] = {"type": "json_object"}

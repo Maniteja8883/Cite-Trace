@@ -29,7 +29,7 @@ const CLIENT_GUIDES: Record<ClientKey, { title: string; pathNote: string; steps:
     steps: [
       "Open Cursor Settings -> MCP -> Add new global MCP server.",
       "Paste the JSON block below and save.",
-      "Verify all 5 RankMemory tools show green in Agent chat.",
+      "Verify all 5 Cite Trace tools show green in Agent chat.",
     ],
   },
   band: {
@@ -38,7 +38,7 @@ const CLIENT_GUIDES: Record<ClientKey, { title: string; pathNote: string; steps:
     steps: [
       "Open Band AI Desktop and select your agent.",
       "Go to Agent Actions -> MCP -> Add Server and paste the command + args below.",
-      "Restart the session and confirm all 5 RankMemory tools appear.",
+      "Restart the session and confirm all 5 Cite Trace tools appear.",
     ],
   },
 };
@@ -87,23 +87,23 @@ export function QuickMcpModal({
             liveHttpUrl,
             "",
             `# Prompt to give your AI assistant once connected:`,
-            `Use the RankMemory MCP tool scan_url to audit https://example.com, check blocked_tactics from Hindsight, and run generate_fix_pack.`,
+            `Use the Cite Trace MCP tool scan_url to audit https://example.com, check blocked_tactics from Hindsight, and run generate_fix_pack.`,
           ].join("\n")
       : JSON.stringify(
           platform === "macos"
             ? config?.macos_config || {
                 mcpServers: {
-                  rankmemory: {
+                  citetrace: {
                     command: "backend/.venv/bin/python",
-                    args: ["backend/rankmemory_mcp.py", "--api", "http://127.0.0.1:8000"],
+                    args: ["backend/citetrace_mcp.py", "--api", "http://127.0.0.1:8000"],
                   },
                 },
               }
             : config?.windows_config || {
                 mcpServers: {
-                  rankmemory: {
+                  citetrace: {
                     command: "backend\\.venv\\Scripts\\python.exe",
-                    args: ["backend\\rankmemory_mcp.py", "--api", "http://127.0.0.1:8000"],
+                    args: ["backend\\citetrace_mcp.py", "--api", "http://127.0.0.1:8000"],
                   },
                 },
               },
@@ -188,7 +188,7 @@ export function QuickMcpModal({
 
       <div className="quick-code-wrap">
         <div className="quick-code-bar">
-          <span>rankmemory-mcp.json</span>
+          <span>citetrace-mcp.json</span>
           <button type="button" className="quick-pill" onClick={handleCopy}>
             {copied ? <Check size={14} /> : <Copy size={14} />}
             {copied ? "Copied" : "Copy JSON"}

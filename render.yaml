@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: rankmemory-api
+    name: citetrace-api
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free

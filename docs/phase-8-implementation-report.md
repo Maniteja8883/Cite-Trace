@@ -22,7 +22,7 @@ incur provider cost. Runtime logging is disabled to protect sessions.
 
 ## Install and configure
 
-From `D:\RankMemory`:
+From `D:\Cite Trace`:
 
 ```powershell
 backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-mcp.txt
@@ -39,9 +39,9 @@ Band **Agent Options → MCP → Add server → local command**:
 
 ```json
 {
-  "command": "D:\\RankMemory\\backend\\.venv\\Scripts\\python.exe",
+  "command": "D:\\Cite Trace\\backend\\.venv\\Scripts\\python.exe",
   "args": [
-    "D:\\RankMemory\\backend\\band_mcp.py",
+    "D:\\Cite Trace\\backend\\band_mcp.py",
     "--api", "http://127.0.0.1:8000",
     "--project", "https://YOUR-PROJECT.supabase.co"
   ]

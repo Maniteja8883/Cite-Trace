@@ -1,4 +1,4 @@
-# RankMemory navigation
+# Cite Trace navigation
 
 For Sprint 1 and later work, query the existing local Graphify graph before broad repository searches. From the repository root in PowerShell:
 

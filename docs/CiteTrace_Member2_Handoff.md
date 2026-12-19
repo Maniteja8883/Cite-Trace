@@ -1,6 +1,6 @@
-# Project Handoff: RankMemory — Independent SEO & AI Citation Agent
+# Project Handoff: Cite Trace — Independent SEO & AI Citation Agent
 
-> Archived proposal. The instructions and draft contract below are historical. See the [integration review](rankmemory-pre-phase4-architecture-review.md) and [implemented analyzer](phase-4b-implementation-report.md) for the decisions that followed.
+> Archived proposal. The instructions and draft contract below are historical. See the [integration review](citetrace-pre-phase4-architecture-review.md) and [implemented analyzer](phase-4b-implementation-report.md) for the decisions that followed.
 
 ## Instructions for ChatGPT (How to Work With Me)
 - I am **Member 2** on a two-person hackathon team.
@@ -10,7 +10,7 @@
 ---
 
 ## 1. Project Overview
-- **Project Name:** **RankMemory**
+- **Project Name:** **Cite Trace**
 - **Hackathon:** **Hack with Hyderabad 4.0**
   - Judging weights: **Innovation (30%)**, **Hindsight Memory (25%)**, **Technical Execution (20%)**, **UX (15%)**, **Real-World Impact (10%)**.
 - **Core Idea:** Build an independent **SEO & AI Citation (GEO — Generative Engine Optimization) Agent** usable by any company for its website.
@@ -30,7 +30,7 @@
 ### Current Status
 - **Completed by Member 1 (Backend Brain — reported from Member 1's uploaded progress; raw repo files are NOT included in this handoff):**
   - JSON Schema validator against `backend/schemas/analysis_schema.json` (`v1.1.0`).
-  - Per-domain isolated Hindsight memory banks (e.g., `rankmemory-test-a60ab45331189582`, `rankmemory-live-...`).
+  - Per-domain isolated Hindsight memory banks (e.g., `citetrace-test-a60ab45331189582`, `citetrace-live-...`).
   - LLM connectors: **Groq** (`openai/gpt-oss-120b`, ~1.8s inference) and **NVIDIA** (`NVIDIA Ultra`).
   - Memory functions referenced: `recall_structured()` and `retain_outcome()`.
   - Automated decision benchmark and `synthetic_experiments.json` seeded with sample history:
@@ -486,5 +486,5 @@ A starter FastAPI script (`seo_citation_engine.py`, `GET /api/audit?url=...`, Uv
 ## 7. Immediate Next Steps (Ask ChatGPT to Do These)
 1. Produce a **complete, bug-free, runnable `seo_citation_engine.py`** + `requirements.txt` that passes Draft 2020-12 validation against the `v1.1.0` schema above (fixing all bugs listed in Section 6, adding proper `try/except`, `User-Agent` header, real viewport & duplicate-title checks, and honest `live`/`hybrid`/`synthetic` tracking).
 2. Add a quick **Pydantic v2 / JSON Schema validator script** to verify outputs on 3–5 real URLs before plugging into Member 1's backend.
-3. Generate the **two missing visuals**: (a) end-to-end connected workflow diagram (URL input → crawler/analyzers → Hindsight Memory → LLM reasoner → Human approval → Apply/Re-verify/Learn), and (b) RankMemory web dashboard UI mockup.
+3. Generate the **two missing visuals**: (a) end-to-end connected workflow diagram (URL input → crawler/analyzers → Hindsight Memory → LLM reasoner → Human approval → Apply/Re-verify/Learn), and (b) Cite Trace web dashboard UI mockup.
 4. Guide me step-by-step (in plain English first) on running the FastAPI endpoint locally, connecting it to Member 1's backend & Band AI Desktop MCP server, and rehearsing the 4-act demo.

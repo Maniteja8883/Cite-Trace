@@ -1,21 +1,21 @@
 <p align="center">
-  <img src="./docs/assets/rankmemory-logo.svg" alt="RankMemory stacked-layer logo" width="88">
+  <img src="./docs/assets/citetrace-logo.svg" alt="Cite Trace stacked-layer logo" width="88">
 </p>
 
-# RankMemory
+# Cite Trace
 
 **SEO & AI-citation intelligence that remembers past experiments per site so fixes avoid past ranking drops.**
 
 **Live Web App:** `https://rankmemory-api.onrender.com` · **Live `/demo-site` Target:** `https://rankmemory-api.onrender.com/demo-site` · **Streamable HTTP MCP:** `https://rankmemory-api.onrender.com/mcp`  
 *(Free-tier Render service may take ~30–50 seconds to wake after 15 minutes idle.)*
 
-Most SEO checkers run stateless one-shot audits and suggest the same tactics repeatedly—even ones that previously hurt visibility. RankMemory pairs a deterministic 100-point SEO & 100-point AI Citation Readiness scorer with **Vectorize Hindsight** site-scoped memory and a dual-transport **MCP server** (`stdio` + Streamable HTTP) so browsers and AI assistants learn from prior optimization outcomes.
+Most SEO checkers run stateless one-shot audits and suggest the same tactics repeatedly—even ones that previously hurt visibility. Cite Trace pairs a deterministic 100-point SEO & 100-point AI Citation Readiness scorer with **Vectorize Hindsight** site-scoped memory and a dual-transport **MCP server** (`stdio` + Streamable HTTP) so browsers and AI assistants learn from prior optimization outcomes.
 
-## Why RankMemory
+## Why Cite Trace
 
 - **Dual deterministic scoring (SEO + AI Citations):** Evaluates **11 on-page/technical SEO checks** alongside **6 AI Citation Readiness (GEO/AEO) checks** (`/llms.txt`, AI search bot access for `OAI-SearchBot`/`GPTBot`/`ClaudeBot`/`PerplexityBot`, Schema.org entity graph, Q&A extractability, author/site provenance, and semantic landmarks).
 - **Hindsight site memory (`exp-002` guard):** Stores optimization outcomes per canonical domain in SHA-256 banks and blocks tactics with negative history (such as keyword repetition) rather than repeating them.
-- **Side-by-side Fix Packs (`LIVE` vs. `SIMULATED`):** External domains are never modified remotely—RankMemory generates a sandbox copy and exports `index.patched.html`, grounded `llms.txt`, `robots-ai.txt`, `CHANGES.md`, and `rescan-report.json` in a `.zip`. Owned targets (`/demo-site` / `demo.rankmemory.local`) support live patching and real-time re-fetch verification.
+- **Side-by-side Fix Packs (`LIVE` vs. `SIMULATED`):** External domains are never modified remotely—Cite Trace generates a sandbox copy and exports `index.patched.html`, grounded `llms.txt`, `robots-ai.txt`, `CHANGES.md`, and `rescan-report.json` in a `.zip`. Owned targets (`/demo-site` / `demo.citetrace.local`) support live patching and real-time re-fetch verification.
 - **Universal MCP server (`stdio` + HTTP `/mcp`):** Works locally in Claude Desktop, Cursor, and Band AI Desktop, and over HTTPS (`/mcp`) in web chatbots (`ChatGPT` Developer Connectors, `Claude.ai` Custom Connectors).
 
 ## Connect AI Agents via MCP
@@ -25,7 +25,7 @@ Most SEO checkers run stateless one-shot audits and suggest the same tactics rep
 Give this prompt to Claude, ChatGPT, or Cursor once connected so it knows how to connect and run audits properly:
 
 ```text
-Connect to the RankMemory MCP server at https://rankmemory-api.onrender.com/mcp (or the local stdio tools scan_url, generate_fix_pack, recall_seo_memory, get_fix_history).
+Connect to the Cite Trace MCP server at https://rankmemory-api.onrender.com/mcp (or the local stdio tools scan_url, generate_fix_pack, recall_seo_memory, get_fix_history).
 First call scan_url on my target website URL to inspect both the deterministic SEO score (0-100), AI Citation Readiness score (0-100), and any blocked_tactics recalled from Hindsight memory.
 Never propose any blocked tactic (such as keyword_repetition from exp-002). Summarize what is holding the site back, then call generate_fix_pack to produce grounded HTML tags, llms.txt, and robots-ai.txt improvements and report the exact before -> after score deltas.
 ```
@@ -38,10 +38,10 @@ Never propose any blocked tactic (such as keyword_repetition from exp-002). Summ
 ```json
 {
   "mcpServers": {
-    "rankmemory": {
-      "command": "/path/to/RankMemory/backend/.venv/bin/python",
+    "citetrace": {
+      "command": "/path/to/Cite Trace/backend/.venv/bin/python",
       "args": [
-        "/path/to/RankMemory/backend/rankmemory_mcp.py",
+        "/path/to/Cite Trace/backend/citetrace_mcp.py",
         "--api",
         "https://rankmemory-api.onrender.com"
       ]
@@ -55,8 +55,8 @@ Never propose any blocked tactic (such as keyword_repetition from exp-002). Summ
 **Requirements:** Python 3.11+, Node.js 22+, `uv` (or `pip`), and API keys in `backend/.env` (see [backend/.env.example](./backend/.env.example)).
 
 ```bash
-git clone https://github.com/Maniteja8883/RankMemory.git
-cd RankMemory
+git clone https://github.com/Maniteja8883/Cite-Trace.git
+cd Cite Trace
 
 uv venv backend/.venv --python 3.11
 uv pip install --python backend/.venv/bin/python -r backend/requirements.txt -r analyzer/requirements.txt
@@ -94,7 +94,7 @@ run.sh           Single-command local launcher (analyzer + backend + built UI)
 
 ## Verification & Limitations
 
-- **Test suite:** Automated quick-flow, universal MCP, deployment, and regression suites pass (`backend/.venv/bin/python -B -m unittest tests/test_deployment.py tests/test_quick_flow.py tests/test_rankmemory_mcp.py tests/test_security_and_fixes.py`), alongside TypeScript compilation, Vite build, and 6 DOM/accessibility tests. See [TEST_REPORT.md](./TEST_REPORT.md) and [adversarial_qa/test_report.md](./adversarial_qa/test_report.md).
+- **Test suite:** Automated quick-flow, universal MCP, deployment, and regression suites pass (`backend/.venv/bin/python -B -m unittest tests/test_deployment.py tests/test_quick_flow.py tests/test_citetrace_mcp.py tests/test_security_and_fixes.py`), alongside TypeScript compilation, Vite build, and 6 DOM/accessibility tests. See [TEST_REPORT.md](./TEST_REPORT.md) and [adversarial_qa/test_report.md](./adversarial_qa/test_report.md).
 - **Known limits:** JavaScript-heavy SPAs are scored on static server HTML without headless rendering, live web-search citation probing reports `"unavailable"` when `TAVILY_API_KEY` is unset rather than fabricating citation rates, and `BeautifulSoup` re-serialization can widen HTML diffs on large sites.
 
 ## License

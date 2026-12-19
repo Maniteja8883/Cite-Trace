@@ -1,13 +1,13 @@
 {
   "part4_memory": {
     "bank_id_collisions": {
-      "apex": "rankmemory-test-a379a6f6eeafb9a5",
-      "www": "rankmemory-test-80fc0fb9266db7b8",
-      "upper_dot": "rankmemory-test-a379a6f6eeafb9a5",
+      "apex": "citetrace-test-a379a6f6eeafb9a5",
+      "www": "citetrace-test-80fc0fb9266db7b8",
+      "upper_dot": "citetrace-test-a379a6f6eeafb9a5",
       "upper_slash": "ERR(ValueError): Invalid domain name",
       "port_443": "ERR(ValueError): Invalid domain name",
-      "punycode": "rankmemory-test-a68c911480bb63ae",
-      "idn_unicode": "rankmemory-test-a68c911480bb63ae"
+      "punycode": "citetrace-test-a68c911480bb63ae",
+      "idn_unicode": "citetrace-test-a68c911480bb63ae"
     },
     "provenance_forgery": {
       "domain_mismatch": "REJECTED: Retrieved provenance conflicts with site",
@@ -28,7 +28,7 @@
       "outcome_api_status": 200,
       "outcome_body": {
         "experiment_id": "exp-3e2b3ead",
-        "bank_id": "rankmemory-test-954c99d39b2e4000",
+        "bank_id": "citetrace-test-954c99d39b2e4000",
         "outcome": "negative",
         "hindsight_synced": true
       },

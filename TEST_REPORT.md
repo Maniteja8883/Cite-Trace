@@ -1,7 +1,7 @@
-# RankMemory QA & SEO Verification Report
+# Cite Trace QA & SEO Verification Report
 
 **Branch:** `qa/verification-fixes` (branched from `main` at `ef64a83c898157fd6cd964c45732c92284fcb2bf`)  
-**Runtime:** Python `3.11.15`, Node `v22.23.1`, FastAPI (`127.0.0.1:8000`) + Colocated Analyzer (`127.0.0.1:8001`), Universal MCP (`backend/rankmemory_mcp.py`)  
+**Runtime:** Python `3.11.15`, Node `v22.23.1`, FastAPI (`127.0.0.1:8000`) + Colocated Analyzer (`127.0.0.1:8001`), Universal MCP (`backend/citetrace_mcp.py`)  
 **Verification Window:** `2026-12-18T19:51:06Z` – `2026-12-18T20:04:03Z`  
 **Independent Reference Checker:** Stdlib `html.parser.HTMLParser` + `httpx` (zero imports from `services.quick_flow` or `BeautifulSoup`)
 
@@ -15,7 +15,7 @@
 | **Phase 1** | Scorer accuracy on 3 real public URLs | **PASS** | `0` rule mismatches across 33 rule evaluations (11 rules × 3 sites); 100% deterministic |
 | **Phase 2** | Fix validity, HTML parseability, canonical HTTP 200 | **PASS** | All patched HTML valid; canonicals return HTTP `200`; zero hallucinated claims after Iteration 1–2 fixes |
 | **Phase 3** | Fix effectiveness & regression check | **PASS** | `0` delta gap vs reference checker across all 3 sites; `0` regressions |
-| **Phase 4** | Live demo site (`demo.rankmemory.local`) | **PASS** | Live HTML mutated (`41 -> 88`); verified by independent re-fetch; zero hardcoded scores |
+| **Phase 4** | Live demo site (`demo.citetrace.local`) | **PASS** | Live HTML mutated (`41 -> 88`); verified by independent re-fetch; zero hardcoded scores |
 | **Phase 5** | External simulated path & `.zip` Fix Pack | **PASS** | Labeled `SIMULATED`; `.zip` contains `index.patched.html`, `CHANGES.md`, `rescan-report.json` matching diff |
 | **Phase 6** | Hindsight memory, negative seed & isolation | **PASS** | Per-domain banks isolated (`site_b_leaks_memory: false`); negative outcome blocks `keyword_repetition`; `demo` blocks `exp-002` |
 | **Phase 7** | Universal MCP contract (stdio JSON-RPC) | **PASS** | All 5 tools listed; valid output matches UI (`70/100`); all 4 invalid inputs return `isError: true` |
@@ -54,7 +54,7 @@
 
 ---
 
-## 4. Live Demo Result (`https://demo.rankmemory.local` / `/demo-site`)
+## 4. Live Demo Result (`https://demo.citetrace.local` / `/demo-site`)
 
 - **Before Fix Pack:**
   - Independent fetch of `GET /demo-site` scored **`41/100`** (`Agent: 41`).
@@ -70,10 +70,10 @@
 
 | # | Severity | Phase | Finding & Evidence | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | **HIGH** | Phase 7 | `rankmemory_mcp.py` returned all-`null` JSON (`{"url": null, "score": null}`) with `isError: false` on empty/malformed/oversized URLs when API returned HTTP 400/422. | **FIXED** (Iteration 1: added `_validate_url` + status `>= 400` raise in `QuickBridge`; verified `isError: true` on all 4 invalid calls in Passes 1 & 2) |
-| 2 | **HIGH** | Phase 6 | `recall_hindsight_for_domain()` fell back to `demo.rankmemory.local`'s bank for any unseeded domain, leaking `exp-001..exp-003` across unrelated sites. | **FIXED** (Iteration 1: removed cross-site fallback; added `/api/v1/quick/outcomes`; verified `site_b_leaks_memory: false` across Passes 1 & 2) |
+| 1 | **HIGH** | Phase 7 | `citetrace_mcp.py` returned all-`null` JSON (`{"url": null, "score": null}`) with `isError: false` on empty/malformed/oversized URLs when API returned HTTP 400/422. | **FIXED** (Iteration 1: added `_validate_url` + status `>= 400` raise in `QuickBridge`; verified `isError: true` on all 4 invalid calls in Passes 1 & 2) |
+| 2 | **HIGH** | Phase 6 | `recall_hindsight_for_domain()` fell back to `demo.citetrace.local`'s bank for any unseeded domain, leaking `exp-001..exp-003` across unrelated sites. | **FIXED** (Iteration 1: removed cross-site fallback; added `/api/v1/quick/outcomes`; verified `site_b_leaks_memory: false` across Passes 1 & 2) |
 | 3 | **HIGH** | Phase 2 | On `docs.python.org`, `_fit_desc()` truncated mid-phrase (`"...with support for."`); on `excalidraw.com`, `<noscript>` leaked `"Enable JavaScript Now"` into `<title>`. | **FIXED** (Iteration 1–2: stripped `<noscript>`/`<nav>`/`<aside>`/`<footer>`, added `og:description` context, improved sentence-boundary trimming) |
-| 4 | **HIGH** | Phase 6 | Positive Fix Pack runs (`70 -> 100`) on `www.bms.com` matched `"keyword_repetition"` in strategy text and falsely surfaced as a `"negative outcome"` (`fix-c44e64c3`). Later, `"positive" in txt` suppressed `exp-002` on `demo.rankmemory.local`. | **FIXED** (Iteration 2: separated positive `fix-*` records from negative outcome matching and queried Hindsight specifically for negative outcomes; verified `demo_blocks_exp002: true` and `www.bms.com` `blocked_tactics: []`) |
+| 4 | **HIGH** | Phase 6 | Positive Fix Pack runs (`70 -> 100`) on `www.bms.com` matched `"keyword_repetition"` in strategy text and falsely surfaced as a `"negative outcome"` (`fix-c44e64c3`). Later, `"positive" in txt` suppressed `exp-002` on `demo.citetrace.local`. | **FIXED** (Iteration 2: separated positive `fix-*` records from negative outcome matching and queried Hindsight specifically for negative outcomes; verified `demo_blocks_exp002: true` and `www.bms.com` `blocked_tactics: []`) |
 | 5 | **MEDIUM** | Phase 2 | `BeautifulSoup(html, "html.parser")` re-serialization produces large whitespace/quote diffs (`2,976` lines on `bms.com`, `549` lines on `docs.python.org`) even when only 3 elements changed. | **OPEN** (Output HTML parses cleanly with 0 regressions, but surgical head-only patching would make diffs cleaner) |
 | 6 | **LOW** | Phase 2 | In Pass 1, `docs.python.org` hit `deterministic-seo-template` once (Pass 2 used `groq/openai/gpt-oss-120b`), and the Sphinx `<div class="related">` breadcrumb entered the fallback snippet (`"Navigation index modules..."`). | **OPEN** (Cosmetic fallback quality; primary Groq path succeeded on Pass 2) |
 
@@ -89,4 +89,4 @@
 
 ## 7. Verdict
 
-**Safe to demo: YES (with standard operational caveats).** Across two consecutive independent verification passes after fixes, RankMemory achieved `0` scoring mismatches against an independent `HTMLParser` + `httpx` reference checker (`www.bms.com/in` = 70, `docs.python.org/3/library/json.html` = 63, `excalidraw.com` = 78), `0` delta gaps and `0` regressions on Fix Pack re-scans, verified live HTML mutation on the controlled demo site (`41 → 88`), strict per-domain Hindsight memory isolation with working `exp-002` negative-outcome blocking, structured error handling across all 10 robustness cases, and a passing 152-test backend suite + frontend build. **Top three risks going into the live demo:** (1) transient Groq latency or schema rejection falling back to `deterministic-seo-template` (whose Sphinx-style breadcrumb extraction is rough on doc sites without `<main>`), (2) `BeautifulSoup` re-serializing unrelated whitespace/attributes in downloaded `index.patched.html` files on large enterprise sites, and (3) JavaScript-heavy SPAs (like `excalidraw.com`) only being scored on their static HTML shell without headless Chromium rendering.
+**Safe to demo: YES (with standard operational caveats).** Across two consecutive independent verification passes after fixes, Cite Trace achieved `0` scoring mismatches against an independent `HTMLParser` + `httpx` reference checker (`www.bms.com/in` = 70, `docs.python.org/3/library/json.html` = 63, `excalidraw.com` = 78), `0` delta gaps and `0` regressions on Fix Pack re-scans, verified live HTML mutation on the controlled demo site (`41 → 88`), strict per-domain Hindsight memory isolation with working `exp-002` negative-outcome blocking, structured error handling across all 10 robustness cases, and a passing 152-test backend suite + frontend build. **Top three risks going into the live demo:** (1) transient Groq latency or schema rejection falling back to `deterministic-seo-template` (whose Sphinx-style breadcrumb extraction is rough on doc sites without `<main>`), (2) `BeautifulSoup` re-serializing unrelated whitespace/attributes in downloaded `index.patched.html` files on large enterprise sites, and (3) JavaScript-heavy SPAs (like `excalidraw.com`) only being scored on their static HTML shell without headless Chromium rendering.

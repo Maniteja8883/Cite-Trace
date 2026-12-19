@@ -26,7 +26,7 @@ class UrlInput(BaseModel):
 @router.get("/api/v1/quick/mcp-config")
 def mcp_config(request: Request):
     backend_dir = Path(__file__).resolve().parents[1]
-    script_path = str(backend_dir / "rankmemory_mcp.py")
+    script_path = str(backend_dir / "citetrace_mcp.py")
     mac_py = str(backend_dir / ".venv" / "bin" / "python")
     win_py = str(backend_dir / ".venv" / "Scripts" / "python.exe").replace("/", "\\")
     win_script = script_path.replace("/", "\\")
@@ -40,14 +40,14 @@ def mcp_config(request: Request):
     api_target = base_origin if base_origin else "http://127.0.0.1:8000"
     universal = {
         "mcpServers": {
-            "rankmemory": {
+            "citetrace": {
                 "command": active_cmd,
                 "args": [active_script, "--api", api_target],
             }
         }
     }
     return {
-        "server_name": "rankmemory",
+        "server_name": "citetrace",
         "http_mcp_url": f"{api_target}/mcp",
         "tools": [
             "scan_url",
@@ -59,7 +59,7 @@ def mcp_config(request: Request):
         "universal_config": universal,
         "macos_config": {
             "mcpServers": {
-                "rankmemory": {
+                "citetrace": {
                     "command": mac_py,
                     "args": [script_path, "--api", api_target],
                 }
@@ -67,7 +67,7 @@ def mcp_config(request: Request):
         },
         "windows_config": {
             "mcpServers": {
-                "rankmemory": {
+                "citetrace": {
                     "command": win_py,
                     "args": [win_script, "--api", api_target],
                 }
@@ -86,7 +86,7 @@ def serve_demo_sitemap():
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        "  <url><loc>https://demo.rankmemory.local/</loc></url>\n"
+        "  <url><loc>https://demo.citetrace.local/</loc></url>\n"
         "</urlset>\n"
     )
     return Response(content=xml, media_type="application/xml")
@@ -162,11 +162,11 @@ class OutcomeInput(BaseModel):
 @router.post("/api/v1/quick/outcomes")
 async def record_outcome(
     body: OutcomeInput,
-    x_rankmemory_admin: str | None = Header(default=None),
+    x_citetrace_admin: str | None = Header(default=None),
 ):
     is_dev = os.getenv("RM_ENV") == "development"
     expected_token = (os.getenv("RM_AUDIT_TOKEN") or "").strip()
-    has_admin = bool(expected_token and x_rankmemory_admin and secrets.compare_digest(x_rankmemory_admin, expected_token))
+    has_admin = bool(expected_token and x_citetrace_admin and secrets.compare_digest(x_citetrace_admin, expected_token))
     if not is_dev and not has_admin and not quick_flow.is_demo_target(body.url):
         return JSONResponse(
             {"error": "Admin authentication is required to record outcomes for external production domains."},

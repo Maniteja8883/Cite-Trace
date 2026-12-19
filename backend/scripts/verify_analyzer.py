@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class LocalIssuer(Verifier):
     """Use the application's full verification logic with a per-run verification key."""
     def __init__(self):
-        self.issuer = "urn:rankmemory:local-verification"
+        self.issuer = "urn:citetrace:local-verification"
         self.private = ec.generate_private_key(ec.SECP256R1())
         self.keys = self
 

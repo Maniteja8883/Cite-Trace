@@ -35,7 +35,7 @@ class QuickFlowTests(unittest.TestCase):
                 "blocked_tactics": [{"tactic": "keyword_repetition", "experiment_id": "exp-002", "outcome": "negative", "reason": "Blocked via exp-002"}],
             },
         ), patch.object(quick_flow, "_record_fix_to_hindsight", return_value=True):
-            scan_resp = self.client.post("/api/v1/quick/scan", json={"url": "https://demo.rankmemory.local"})
+            scan_resp = self.client.post("/api/v1/quick/scan", json={"url": "https://demo.citetrace.local"})
             self.assertEqual(scan_resp.status_code, 200)
             scan = scan_resp.json()
             self.assertEqual(scan["score"], 41)
@@ -43,14 +43,14 @@ class QuickFlowTests(unittest.TestCase):
             self.assertEqual(scan["mode"], "live")
             self.assertEqual(scan["memory"]["blocked_tactics"][0]["experiment_id"], "exp-002")
 
-            pack_resp = self.client.post("/api/v1/quick/fix-pack", json={"url": "https://demo.rankmemory.local"})
+            pack_resp = self.client.post("/api/v1/quick/fix-pack", json={"url": "https://demo.citetrace.local"})
             self.assertEqual(pack_resp.status_code, 200)
             pack = pack_resp.json()
             self.assertEqual(pack["score_before"], 41)
             self.assertEqual(pack["score_after"], 88)
             self.assertEqual(pack["mode"], "live")
 
-            rescan = self.client.post("/api/v1/quick/scan", json={"url": "https://demo.rankmemory.local"}).json()
+            rescan = self.client.post("/api/v1/quick/scan", json={"url": "https://demo.citetrace.local"}).json()
             self.assertEqual(rescan["score"], 88)
 
             zip_resp = self.client.get(pack["download_url"])

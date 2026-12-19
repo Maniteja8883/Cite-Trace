@@ -28,4 +28,4 @@ backend/benchmark-runs/
 .venv-graphify/
 graphify-out/
 /.agents/skills/write-readme/
-backend/.rankmemory_*
+backend/.citetrace_*

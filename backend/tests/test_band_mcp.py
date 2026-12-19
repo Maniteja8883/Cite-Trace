@@ -146,7 +146,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as client:
                 initialized = await client.initialize()
-                self.assertEqual(initialized.serverInfo.name, 'RankMemory')
+                self.assertEqual(initialized.serverInfo.name, 'CiteTrace')
                 listing = await client.list_tools()
                 self.assertEqual(len(listing.tools), 9)
                 result = await client.call_tool('list_audits', dict(workspace_id=str(self.w),website_id=str(self.s)))

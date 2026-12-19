@@ -71,7 +71,7 @@ class MemoryService:
         scope = self._authorized(requested.bank_id, write=True)
         if requested != scope:
             raise PermissionError("Website mismatch")
-        profile = self._client.create_bank(bank_id=scope.bank_id, name=f"RankMemory - {scope.domain}")
+        profile = self._client.create_bank(bank_id=scope.bank_id, name=f"Cite Trace - {scope.domain}")
         if profile.bank_id != scope.bank_id:
             raise RuntimeError("Hindsight returned an unexpected bank")
         return scope.bank_id

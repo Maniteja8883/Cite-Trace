@@ -18,7 +18,7 @@ def summarize(rows: list[dict]) -> dict:
 
 
 def render(report: dict) -> str:
-    lines = ["# RankMemory provider comparison", "", report["timestamp"], "",
+    lines = ["# Cite Trace provider comparison", "", report["timestamp"], "",
              "Only schema-valid decisions enter the deterministic checks. HTTP responses include malformed completions.",
              "Token totals cover only reported samples. Quality review is separate and pending.", "",
              "| Target | Status | HTTP 200 / calls | Schema valid | All checks | Median valid ms | Tokens |",

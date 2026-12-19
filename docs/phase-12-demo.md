@@ -1,8 +1,8 @@
-# RankMemory | Four-minute demonstration
+# Cite Trace | Four-minute demonstration
 
 ## Before presenting
 
-Open [readiness](https://rankmemory-api.onrender.com/health/ready) a few minutes early. Wait for ready. Sign in to [RankMemory](https://rankmemory-frontend.vercel.app) and check that Band is connected.
+Open [readiness](https://citetrace-api.onrender.com/health/ready) a few minutes early. Wait for ready. Sign in to [Cite Trace](https://citetrace-frontend.vercel.app) and check that Band is connected.
 Use a fresh owner-controlled test workspace and register https://example.com for a clean run. Keep **Phase 12 Demo 18 Dec** available separately as the recorded fallback.
 For a fresh run, use the workspace, website and audit IDs from the authenticated audit request path. Copy only the IDs. Never share request headers, cookies or a HAR.
 Check the Band user session before presenting with list_audits. Renew through the [interactive login](phase-11-deployment.md) when expired.
@@ -38,9 +38,9 @@ Roll back the isolated execution while authorized, check history, then revoke au
 
 ## 3:15–4:00 | Ask Band
 
-Use a fresh private RankMemory session. Substitute the three current IDs in this prompt.
+Use a fresh private Cite Trace session. Substitute the three current IDs in this prompt.
 
-> Use only RankMemory-MCP. For workspace_id W and website_id S, call recall_memory. Then call generate_recommendations for the same site with audit_id A and history none. Return statuses, synthetic fact count, experiment reference, model and action count only. Do not edit anything.
+> Use only Cite Trace-MCP. For workspace_id W and website_id S, call recall_memory. Then call generate_recommendations for the same site with audit_id A and history none. Return statuses, synthetic fact count, experiment reference, model and action count only. Do not edit anything.
 
 The verified chat returned two synthetic facts and five Groq actions. The second call demonstrates baseline inference. Show the dashboard for the changed decision.
 

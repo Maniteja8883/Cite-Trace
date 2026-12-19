@@ -1,1 +1,1 @@
-"""RankMemory private analyzer."""
+"""Cite Trace private analyzer."""

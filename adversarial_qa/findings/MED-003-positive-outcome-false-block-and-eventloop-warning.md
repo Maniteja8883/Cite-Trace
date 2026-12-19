@@ -15,4 +15,4 @@ Records explicitly labeled `"outcome": "positive"` must never populate `blocked_
 Observed in `part4_5_6_out.json`:
 - `falsely_triggered_blocked_tactics: ["custom-pos-1", "custom-pos-2"]` because `is_positive_fix` only checks `exp_id.startswith("fix-") or "seo score increase" in txt` rather than `fact.get("outcome") == "positive"`.
 - Direct call on active asyncio loop logged: `RuntimeWarning: coroutine 'Hindsight.arecall' was never awaited`.
-- Note also `bank_id` hashes `www.example.com` and `example.com` separately (`rankmemory-test-80fc0fb9266db7b8` vs `rankmemory-test-a379a6f6eeafb9a5`), and `example.com` has 10 historical records already stored in the shared cloud Hindsight test bank.
+- Note also `bank_id` hashes `www.example.com` and `example.com` separately (`citetrace-test-80fc0fb9266db7b8` vs `citetrace-test-a379a6f6eeafb9a5`), and `example.com` has 10 historical records already stored in the shared cloud Hindsight test bank.

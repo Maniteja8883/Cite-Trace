@@ -26,10 +26,10 @@ COPY analyzer analyzer
 COPY --from=frontend-builder /build/dist frontend/dist
 COPY frontend/preview.html frontend/preview.js frontend/learning.json frontend/learning-initial.json frontend/
 
-RUN useradd --create-home --uid 10001 rankmemory \
-    && chown -R rankmemory:rankmemory /app
+RUN useradd --create-home --uid 10001 citetrace \
+    && chown -R citetrace:citetrace /app
 
-USER rankmemory
+USER citetrace
 WORKDIR /app/backend
 
 EXPOSE 8000

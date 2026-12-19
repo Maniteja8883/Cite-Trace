@@ -27,7 +27,7 @@ The endpoint returned `HTTP 200` and synced directly to Hindsight:
 ```json
 {
   "experiment_id": "exp-3e2b3ead",
-  "bank_id": "rankmemory-test-954c99d39b2e4000",
+  "bank_id": "citetrace-test-954c99d39b2e4000",
   "outcome": "negative",
   "hindsight_synced": true
 }

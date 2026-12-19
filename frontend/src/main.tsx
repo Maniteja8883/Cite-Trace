@@ -60,7 +60,7 @@ function Brand() {
         <Layers3 />
       </span>
       <div>
-        <span className="brand-name">RankMemory</span>
+        <span className="brand-name">Cite Trace</span>
         <small className="brand-sub">SEO &amp; Memory Platform</small>
       </div>
     </div>
@@ -882,7 +882,7 @@ createRoot(document.getElementById("root")!).render(
           <nav aria-label="Public navigation">
             <Brand />
             <a className="secondary-pill" href="/">
-              Return to RankMemory
+              Return to Cite Trace
             </a>
           </nav>
           <Lab />

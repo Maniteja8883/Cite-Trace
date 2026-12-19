@@ -1,4 +1,4 @@
-"""Universal cross-platform RankMemory MCP server for Claude Desktop, Cursor, and Band AI Desktop."""
+"""Universal cross-platform Cite Trace MCP server for Claude Desktop, Cursor, and Band AI Desktop."""
 from __future__ import annotations
 
 import argparse
@@ -24,11 +24,11 @@ from services import quick_flow  # noqa: E402
 
 
 def _default_api() -> str:
-    return os.environ.get("RANKMEMORY_API_URL", "http://127.0.0.1:8000").rstrip("/")
+    return os.environ.get("CITETRACE_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
 class QuickBridge:
-    """Calls the running RankMemory FastAPI server when up, or quick_flow locally in-process."""
+    """Calls the running Cite Trace FastAPI server when up, or quick_flow locally in-process."""
 
     def __init__(self, api_url: str | None = None) -> None:
         self.api_url = (api_url or _default_api()).rstrip("/")
@@ -122,7 +122,7 @@ def create_server(
     render_host = (os.environ.get("RENDER_EXTERNAL_HOSTNAME") or "").strip()
     if render_host and render_host not in allowed_hosts:
         allowed_hosts.append(render_host)
-    extra_hosts = os.environ.get("RANKMEMORY_MCP_ALLOWED_HOSTS", "")
+    extra_hosts = os.environ.get("CITETRACE_MCP_ALLOWED_HOSTS", "")
     for item in extra_hosts.split(","):
         cleaned = item.strip()
         if cleaned and cleaned not in allowed_hosts:
@@ -132,7 +132,7 @@ def create_server(
         allowed_hosts=allowed_hosts,
     )
     app = FastMCP(
-        "RankMemory",
+        "Cite Trace",
         streamable_http_path=streamable_http_path,
         stateless_http=stateless_http,
         transport_security=transport_sec,
@@ -141,8 +141,8 @@ def create_server(
     write_hint = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 
     @app.tool(annotations=read_hint)
-    async def scan_url(url: str = "https://demo.rankmemory.local") -> str:
-        """Scan any public HTTPS URL (or 'https://demo.rankmemory.local') with deterministic SEO checks and Hindsight recall."""
+    async def scan_url(url: str = "https://demo.citetrace.local") -> str:
+        """Scan any public HTTPS URL (or 'https://demo.citetrace.local') with deterministic SEO checks and Hindsight recall."""
         data = await adapter.scan(url)
         compact = {
             "url": data.get("url"),
@@ -162,7 +162,7 @@ def create_server(
         return json.dumps(compact, indent=2)
 
     @app.tool(annotations=write_hint)
-    async def generate_fix_pack(url: str = "https://demo.rankmemory.local") -> str:
+    async def generate_fix_pack(url: str = "https://demo.citetrace.local") -> str:
         """Generate a Hindsight-guarded Fix Pack (applies live on demo site; simulated staging copy + zip on external sites)."""
         data = await adapter.fix_pack(url)
         compact = {
@@ -184,7 +184,7 @@ def create_server(
         return json.dumps(compact, indent=2)
 
     @app.tool(annotations=read_hint)
-    async def recall_seo_memory(domain: str = "demo.rankmemory.local") -> str:
+    async def recall_seo_memory(domain: str = "demo.citetrace.local") -> str:
         """Recall past optimization experiments and blocked tactics (e.g., exp-002 keyword stuffing) from Hindsight."""
         data = await adapter.recall(domain)
         return json.dumps(data, indent=2)
@@ -207,8 +207,8 @@ def create_server(
 def main() -> None:
     logging.disable(logging.CRITICAL)
     load_dotenv(BACKEND_DIR / ".env", override=False)
-    parser = argparse.ArgumentParser(description="Universal RankMemory MCP Server")
-    parser.add_argument("--api", default=_default_api(), help="Running RankMemory API base URL")
+    parser = argparse.ArgumentParser(description="Universal Cite Trace MCP Server")
+    parser.add_argument("--api", default=_default_api(), help="Running Cite Trace API base URL")
     parser.add_argument(
         "--transport",
         choices=("stdio", "streamable-http", "sse"),

@@ -153,7 +153,7 @@ export function QuickApp() {
             <Layers3 size={18} />
           </span>
           <div>
-            <span className="brand-name">RankMemory</span>
+            <span className="brand-name">Cite Trace</span>
             <small className="brand-sub">SEO &amp; AI Citation Agent</small>
           </div>
         </div>

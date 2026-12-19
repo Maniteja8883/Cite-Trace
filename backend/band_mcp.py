@@ -84,7 +84,7 @@ class Session:
         self.api = origin(api)
         self.verifier = Verifier(project)
         self.vault = WinVaultKeyring()
-        self.key = 'RankMemory:' + self.api + ':' + project
+        self.key = 'CiteTrace:' + self.api + ':' + project
 
     def token(self):
         token = self.vault.get_password(self.key, 'supabase-user')
@@ -157,7 +157,7 @@ class Adapter:
 
 
 def server(adapter):
-    app = FastMCP('RankMemory')
+    app = FastMCP('CiteTrace')
     read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
     write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 
@@ -239,7 +239,7 @@ def main():
         else:
             server(Adapter(session)).run(transport='stdio')
     except Exception:
-        raise SystemExit('RankMemory session/configuration unavailable') from None
+        raise SystemExit('Cite Trace session/configuration unavailable') from None
 
 
 if __name__ == '__main__':

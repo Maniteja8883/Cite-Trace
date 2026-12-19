@@ -2,7 +2,7 @@
 
 - **Severity:** Low
 - **Certainty:** `[Certain]`
-- **Component:** [`backend/services/quick_flow.py`](../../backend/services/quick_flow.py), [`backend/rankmemory_mcp.py`](../../backend/rankmemory_mcp.py), [`backend/tests/test_audits.py`](../../backend/tests/test_audits.py)
+- **Component:** [`backend/services/quick_flow.py`](../../backend/services/quick_flow.py), [`backend/citetrace_mcp.py`](../../backend/citetrace_mcp.py), [`backend/tests/test_audits.py`](../../backend/tests/test_audits.py)
 
 ## Evidence
 1. Empty `404` / `500` responses (`https://httpbin.org/status/404`, `/500`) generate fallback HTML containing `<title>` + `<h1>`, scoring `seo_score: 25, ai_score: 20` instead of `0` with explicit status failure (`part1_out.json`).

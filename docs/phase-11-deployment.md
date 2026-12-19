@@ -12,12 +12,12 @@
 
 ---
 
-## 2. Render Deployment (`rankmemory-api`)
+## 2. Render Deployment (`citetrace-api`)
 
 1. After deployment approval, choose **New → Blueprint** in Render, connect the private GitHub repository on `main` and review `render.yaml`. Confirm the free plan before applying.
 2. Set the required **environment variables / secrets** in the Render Dashboard (never commit them):
    - `SUPABASE_URL`: `https://<PROJECT_REF>.supabase.co`
-   - `DATABASE_URL`: `postgresql+psycopg://rankmemory_app.<PROJECT_REF>:<ENCODED_PASSWORD>@<HOST>:<PORT>/postgres`
+   - `DATABASE_URL`: `postgresql+psycopg://citetrace_app.<PROJECT_REF>:<ENCODED_PASSWORD>@<HOST>:<PORT>/postgres`
    - `DATABASE_CA_PEM`: full contents of the Supabase root CA certificate (written to a `0600` temp file at startup by `backend/start.py`), **or** mount a Render Secret File at `/etc/secrets/supabase-ca.crt` and set `DATABASE_CA_FILE=/etc/secrets/supabase-ca.crt`.
    - `HINDSIGHT_BASE_URL` and `HINDSIGHT_API_KEY`
    - `GROQ_API_KEY`
@@ -50,17 +50,17 @@
 
 1. Store a fresh user session scoped to the deployed HTTPS backend (interactive terminal only):
    ```powershell
-   D:\RankMemory\backend\.venv\Scripts\python.exe D:\RankMemory\backend\band_mcp.py `
+   D:\Cite Trace\backend\.venv\Scripts\python.exe D:\Cite Trace\backend\band_mcp.py `
      --api https://<render-service>.onrender.com `
      --project https://<PROJECT_REF>.supabase.co `
      --login
    ```
-2. Update Band **Agent Options -> MCP -> RankMemory** args:
+2. Update Band **Agent Options -> MCP -> Cite Trace** args:
    ```json
    {
-     "command": "D:\\RankMemory\\backend\\.venv\\Scripts\\python.exe",
+     "command": "D:\\Cite Trace\\backend\\.venv\\Scripts\\python.exe",
      "args": [
-       "D:\\RankMemory\\backend\\band_mcp.py",
+       "D:\\Cite Trace\\backend\\band_mcp.py",
        "--api", "https://<render-service>.onrender.com",
        "--project", "https://<PROJECT_REF>.supabase.co"
      ]

@@ -36,7 +36,7 @@ class MemoryScope:
             return f"rm-v2-{'test' if self.test_mode else 'live'}-{digest[:40]}"
         key = self.legacy_domain.lower().strip() if self.legacy_domain else self.domain
         suffix = sha256(key.encode()).hexdigest()[:16]
-        return f"rankmemory-{'test' if self.test_mode else 'live'}-{suffix}"
+        return f"citetrace-{'test' if self.test_mode else 'live'}-{suffix}"
 
     @classmethod
     def route(cls, domain: str, data_mode: DataMode, test_mode: bool = True) -> "MemoryScope":

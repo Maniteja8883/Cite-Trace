@@ -58,8 +58,8 @@ class DeploymentTests(unittest.IsolatedAsyncioTestCase):
         return msgs[0]["status"], dict(msgs[0].get("headers", [])), json.loads(msgs[-1]["body"])
 
     def test_cors_origin_validation(self):
-        self.assertEqual(parse_cors_origins("https://rankmemory.vercel.app/"), ["https://rankmemory.vercel.app"])
-        for bad in ("*", "http://rankmemory.vercel.app", "https://user:pass@site.test",
+        self.assertEqual(parse_cors_origins("https://citetrace.vercel.app/"), ["https://citetrace.vercel.app"])
+        for bad in ("*", "http://citetrace.vercel.app", "https://user:pass@site.test",
                     "https://site.test/path", "https://site.test?x=1", "http://localhost:5173"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 parse_cors_origins(bad)
@@ -68,7 +68,7 @@ class DeploymentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cors_middleware_allows_only_configured_origin(self):
         test_app = FastAPI()
-        configure_cors(test_app, "https://rankmemory.vercel.app")
+        configure_cors(test_app, "https://citetrace.vercel.app")
 
         @test_app.get("/health")
         def ok():
@@ -89,9 +89,9 @@ class DeploymentTests(unittest.IsolatedAsyncioTestCase):
             )
             return msgs[0]["status"], {k.decode(): v.decode() for k, v in msgs[0].get("headers", [])}
 
-        status, hdrs = await call_cors("https://rankmemory.vercel.app")
+        status, hdrs = await call_cors("https://citetrace.vercel.app")
         self.assertEqual(status, 200)
-        self.assertEqual(hdrs.get("access-control-allow-origin"), "https://rankmemory.vercel.app")
+        self.assertEqual(hdrs.get("access-control-allow-origin"), "https://citetrace.vercel.app")
         self.assertNotIn("access-control-allow-credentials", hdrs)
         status_bad, hdrs_bad = await call_cors("https://evil.example")
         self.assertEqual(status_bad, 400)
@@ -101,7 +101,7 @@ class DeploymentTests(unittest.IsolatedAsyncioTestCase):
         status, _, body = await self.call("/health")
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
-        self.assertEqual(body["service"], "rankmemory-api")
+        self.assertEqual(body["service"], "citetrace-api")
 
         # Readiness fails closed without leaking internal errors.
         with patch("api.runtime_engine", side_effect=RuntimeError("secret-db-dsn")):

@@ -11,8 +11,8 @@ from memory.memory_service import MemoryService
 from services.memory_router import MemoryScope
 from tests.support import outcome, sample
 
-TEST = "rankmemory-test-a60ab45331189582"
-LIVE = "rankmemory-live-a60ab45331189582"
+TEST = "citetrace-test-a60ab45331189582"
+LIVE = "citetrace-live-a60ab45331189582"
 
 
 class RoutingTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.service.get_bank_id("acmecloud.io.", True), TEST)
         self.assertNotEqual(self.service.get_bank_id("www.acmecloud.io"), LIVE)
         alias = MemoryScope("acmecloud.io", legacy_domain="acmecloud.io.")
-        self.assertEqual(alias.bank_id, "rankmemory-test-" + hashlib.sha256(b"acmecloud.io.").hexdigest()[:16])
+        self.assertEqual(alias.bank_id, "citetrace-test-" + hashlib.sha256(b"acmecloud.io.").hexdigest()[:16])
         with self.assertRaises(ValueError):
             MemoryScope("other.org", legacy_domain="acmecloud.io.")
         with self.assertRaises(PermissionError):

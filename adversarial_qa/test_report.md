@@ -1,6 +1,6 @@
-# Adversarial QA Audit Report — RankMemory
+# Adversarial QA Audit Report — Cite Trace
 
-**Target Commit / State:** Local workspace prior to pre-deploy bugfixes (`backend/services/quick_flow.py`, `backend/rankmemory_mcp.py`, `backend/api.py`, `backend/memory/`, `Dockerfile`, `frontend/`)  
+**Target Commit / State:** Local workspace prior to pre-deploy bugfixes (`backend/services/quick_flow.py`, `backend/citetrace_mcp.py`, `backend/api.py`, `backend/memory/`, `Dockerfile`, `frontend/`)  
 **Execution Date:** `2026-12-19`  
 **Note:** Stored under `adversarial_qa/test_report.md` (macOS APFS is case-insensitive, avoiding collision with existing root `TEST_REPORT.md`). All scripts live in `adversarial_qa/test_scripts/` and were run cleanly without modifying application source code.
 

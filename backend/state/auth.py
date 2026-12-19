@@ -56,8 +56,8 @@ class Verifier:
 class DemoSessionManager:
     """Issues and verifies restricted server-signed ES256 demo tokens without exposing secrets."""
 
-    ISSUER = "rankmemory-demo"
-    AUDIENCE = "rankmemory-demo"
+    ISSUER = "citetrace-demo"
+    AUDIENCE = "citetrace-demo"
     TTL_SECONDS = 1800
 
     def __init__(self) -> None:
@@ -86,8 +86,8 @@ class DemoSessionManager:
         try:
             origin = setting("SUPABASE_URL")
         except RuntimeError:
-            origin = "https://local.rankmemory.invalid"
-        return uuid5(NAMESPACE_URL, f"{origin}:rankmemory-restricted-demo")
+            origin = "https://local.citetrace.invalid"
+        return uuid5(NAMESPACE_URL, f"{origin}:citetrace-restricted-demo")
 
     def issue(self) -> dict:
         if not self.enabled():

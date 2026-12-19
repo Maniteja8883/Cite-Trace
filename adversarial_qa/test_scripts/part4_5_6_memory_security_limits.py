@@ -149,7 +149,7 @@ async def main():
     results["part5_api_ssrf_mcp_race"]["secret_leaks_found"] = [p for p in secret_prefixes if p in blob]
 
     # MCP fuzzing: unknown tool + extra args
-    mcp_script = BACKEND / "rankmemory_mcp.py"
+    mcp_script = BACKEND / "citetrace_mcp.py"
     params = StdioServerParameters(command=sys.executable, args=[str(mcp_script), "--api", "http://127.0.0.1:59999"])
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:

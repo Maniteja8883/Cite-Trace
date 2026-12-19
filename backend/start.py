@@ -17,7 +17,7 @@ def _prepare_ca_file() -> None:
     pem = os.environ.get("DATABASE_CA_PEM", "").strip()
     if pem and not os.environ.get("DATABASE_CA_FILE"):
         normalized = pem.replace("\\n", "\n")
-        fd, path = tempfile.mkstemp(prefix="rankmemory-ca-", suffix=".crt")
+        fd, path = tempfile.mkstemp(prefix="citetrace-ca-", suffix=".crt")
         os.chmod(path, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(normalized)

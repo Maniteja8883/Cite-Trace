@@ -6,7 +6,7 @@
 
 ## Reproduction Steps
 1. Inspect `Dockerfile` lines 11–20 and `backend/requirements.txt`.
-2. Trace `backend/start.py` -> `uvicorn api:app` importing `from rankmemory_mcp import create_server`.
+2. Trace `backend/start.py` -> `uvicorn api:app` importing `from citetrace_mcp import create_server`.
 
 ## Expected Result
 Building `Dockerfile` cleanly installs all runtime dependencies (including `mcp==1.30.0` imported by `api.py`) and builds/copies `frontend/dist/` so Render serves the React application and `/mcp` HTTP endpoint.

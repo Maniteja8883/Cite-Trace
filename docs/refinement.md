@@ -1,4 +1,4 @@
-# RankMemory refinement verification
+# Cite Trace refinement verification
 
 Local branch `codex/product-refinement` starts at `bf95f18`. Production remains unchanged. No migration, website edit, bank write or deployment was performed.
 
@@ -40,5 +40,5 @@ All five actions tied. Both history arms cited exp-003 on the third finding. Exa
 1. With local test configuration, run `.\.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000` from backend and `npm run dev -- --port 5173` from frontend. Leave VITE_API_BASE_URL empty for the local proxy.
 2. Open http://127.0.0.1:5173/comparison signed out, refresh and switch recordings. Inspect at 320, 390, 768 and 1440 px. Check stacking, long previews, contrast and reduced motion. Return home and check signup guidance.
 3. Sign in with a test identity. Open New workspace and Add website by keyboard. Tab through each modal and press Escape. Verify focus returns. Select an existing test audit and navigate all six milestones. Check two execution drafts independently without submitting. Recall on an authorized test site and check the experiment reference.
-4. Restart the existing local RankMemory-MCP server in Band. If authentication expires, renew privately using the [HTTPS instructions](phase-11-deployment.md). Confirm eight tools and use the [discovery prompt](../README.md#band-desktop). Confirm only authorized workspaces and sites are offered.
+4. Restart the existing local Cite Trace-MCP server in Band. If authentication expires, renew privately using the [HTTPS instructions](phase-11-deployment.md). Confirm eight tools and use the [discovery prompt](../README.md#band-desktop). Confirm only authorized workspaces and sites are offered.
 5. Browser rendering, screenshots, real Band chat and hosted acceptance remain owner checks. Merge and deployment require approval.

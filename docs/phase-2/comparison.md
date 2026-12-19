@@ -1,4 +1,4 @@
-# RankMemory provider comparison
+# Cite Trace provider comparison
 
 2026-12-16T17:15:02.009794+00:00
 

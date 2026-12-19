@@ -13,7 +13,7 @@ from yarl import URL
 
 from services.identity import same_site_host, url_domain
 
-BOT = "RankMemoryBot"
+BOT = "CiteTraceBot"
 LIMIT = 1024 * 1024
 TLS = ssl.create_default_context(cafile=certifi.where())
 

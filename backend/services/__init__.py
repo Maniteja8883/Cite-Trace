@@ -1,1 +1,1 @@
-"""RankMemory application services."""
+"""Cite Trace application services."""

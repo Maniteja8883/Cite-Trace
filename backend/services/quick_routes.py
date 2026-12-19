@@ -4,9 +4,12 @@ from __future__ import annotations
 import asyncio
 
 from pathlib import Path
+import os
+import re
+import secrets
 import sys
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,6 +43,7 @@ def mcp_config():
     }
     return {
         "server_name": "rankmemory",
+        "http_mcp_url": "http://127.0.0.1:8000/mcp",
         "tools": [
             "scan_url",
             "generate_fix_pack",
@@ -72,6 +76,17 @@ def serve_demo_site():
     return HTMLResponse(quick_flow.get_demo_html(), headers={"Cache-Control": "no-store"})
 
 
+@router.get("/demo-site/sitemap.xml", include_in_schema=False)
+def serve_demo_sitemap():
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        "  <url><loc>https://demo.rankmemory.local/</loc></url>\n"
+        "</urlset>\n"
+    )
+    return Response(content=xml, media_type="application/xml")
+
+
 @router.post("/api/v1/quick/demo-site/reset")
 def reset_demo_site():
     html_text = quick_flow.reset_demo_html()
@@ -98,6 +113,8 @@ async def quick_scan(body: UrlInput):
     result.pop("_html", None)
     result.pop("_robots_ok", None)
     result.pop("_sitemap_ok", None)
+    result.pop("_robots_txt", None)
+    result.pop("_llms_txt", None)
     result["history"] = quick_flow.get_history()
     return result
 
@@ -138,15 +155,28 @@ class OutcomeInput(BaseModel):
 
 
 @router.post("/api/v1/quick/outcomes")
-async def record_outcome(body: OutcomeInput):
+async def record_outcome(
+    body: OutcomeInput,
+    x_rankmemory_admin: str | None = Header(default=None),
+):
+    is_dev = os.getenv("RM_ENV") == "development"
+    expected_token = (os.getenv("RM_AUDIT_TOKEN") or "").strip()
+    has_admin = bool(expected_token and x_rankmemory_admin and secrets.compare_digest(x_rankmemory_admin, expected_token))
+    if not is_dev and not has_admin and not quick_flow.is_demo_target(body.url):
+        return JSONResponse(
+            {"error": "Admin authentication is required to record outcomes for external production domains."},
+            status_code=403,
+        )
+    clean_tactic = re.sub(r"[\r\n\x00]+", " ", body.tactic).strip()
+    clean_evidence = re.sub(r"[\r\n\x00]+", " ", body.evidence).strip()
     try:
         return await asyncio.to_thread(
             quick_flow.record_negative_outcome,
             body.url,
-            body.tactic,
+            clean_tactic,
             body.score_before,
             body.score_after,
-            body.evidence,
+            clean_evidence,
         )
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)

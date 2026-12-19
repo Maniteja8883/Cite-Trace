@@ -1,3 +1,11 @@
+FROM node:22-alpine AS frontend-builder
+
+WORKDIR /build
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vite build
+
 ARG PYTHON_IMAGE=python:3.15-slim
 FROM ${PYTHON_IMAGE}
 
@@ -16,6 +24,7 @@ RUN pip install --upgrade pip \
 
 COPY backend backend
 COPY analyzer analyzer
+COPY --from=frontend-builder /build/dist frontend/dist
 COPY frontend/preview.html frontend/preview.js frontend/learning.json frontend/learning-initial.json frontend/
 
 RUN useradd --create-home --uid 10001 rankmemory \

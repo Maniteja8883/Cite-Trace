@@ -2,16 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Terminal, X } from "lucide-react";
 import { quickApi, type McpConfigResponse } from "./quickTypes";
 
-type ClientKey = "claude" | "cursor" | "band";
+type ClientKey = "claude" | "cursor" | "band" | "http";
 
 const CLIENT_GUIDES: Record<ClientKey, { title: string; pathNote: string; steps: string[] }> = {
   claude: {
-    title: "Claude Desktop (Primary)",
+    title: "Claude Desktop",
     pathNote: "macOS: ~/Library/Application Support/Claude/claude_desktop_config.json",
     steps: [
-      "Open Claude Desktop settings -> Developer -> Edit Config.",
-      "Merge the JSON block below into claude_desktop_config.json.",
-      "Restart Claude Desktop and ask: 'Scan https://demo.rankmemory.local using RankMemory.'",
+      "Open Claude Desktop -> Settings -> Developer -> Edit Config.",
+      "Merge the mcpServers JSON below into claude_desktop_config.json (keep your existing keys).",
+      "Fully quit (Cmd+Q) and reopen Claude Desktop so it spawns the local Python stdio server.",
+    ],
+  },
+  http: {
+    title: "ChatGPT / Claude Web",
+    pathNote: "Streamable HTTP MCP endpoint: http://127.0.0.1:8000/mcp",
+    steps: [
+      "Browser chatbots (chatgpt.com & claude.ai) cannot run local stdio commands or reach 127.0.0.1 directly.",
+      "Expose your running HTTP MCP server with a tunnel: npx cloudflared tunnel --url http://127.0.0.1:8000",
+      "Paste the generated https://<tunnel>.trycloudflare.com/mcp URL into ChatGPT Developer Connectors or Claude Web Custom Connectors.",
     ],
   },
   cursor: {
@@ -19,8 +28,8 @@ const CLIENT_GUIDES: Record<ClientKey, { title: string; pathNote: string; steps:
     pathNote: "Global: ~/.cursor/mcp.json (or project .cursor/mcp.json)",
     steps: [
       "Open Cursor Settings -> MCP -> Add new global MCP server.",
-      "Paste the same JSON block below and save.",
-      "Verify the green indicator lists all 5 RankMemory tools in Agent chat.",
+      "Paste the JSON block below and save.",
+      "Verify all 5 RankMemory tools show green in Agent chat.",
     ],
   },
   band: {
@@ -60,27 +69,37 @@ export function QuickMcpModal({
     }
   }, [open]);
 
-  const jsonPayload = JSON.stringify(
-    platform === "macos"
-      ? config?.macos_config || {
-          mcpServers: {
-            rankmemory: {
-              command: "backend/.venv/bin/python",
-              args: ["backend/rankmemory_mcp.py", "--api", "http://127.0.0.1:8000"],
-            },
-          },
-        }
-      : config?.windows_config || {
-          mcpServers: {
-            rankmemory: {
-              command: "backend\\.venv\\Scripts\\python.exe",
-              args: ["backend\\rankmemory_mcp.py", "--api", "http://127.0.0.1:8000"],
-            },
-          },
-        },
-    null,
-    2,
-  );
+  const jsonPayload =
+    clientTab === "http"
+      ? [
+          `# Local Streamable HTTP MCP Endpoint (requires ./run.sh running)`,
+          config?.http_mcp_url || "http://127.0.0.1:8000/mcp",
+          "",
+          "# Expose safely over HTTPS for ChatGPT / Claude.ai Web Connectors:",
+          "npx cloudflared tunnel --url http://127.0.0.1:8000",
+          "# Then paste: https://<random-subdomain>.trycloudflare.com/mcp",
+        ].join("\n")
+      : JSON.stringify(
+          platform === "macos"
+            ? config?.macos_config || {
+                mcpServers: {
+                  rankmemory: {
+                    command: "backend/.venv/bin/python",
+                    args: ["backend/rankmemory_mcp.py", "--api", "http://127.0.0.1:8000"],
+                  },
+                },
+              }
+            : config?.windows_config || {
+                mcpServers: {
+                  rankmemory: {
+                    command: "backend\\.venv\\Scripts\\python.exe",
+                    args: ["backend\\rankmemory_mcp.py", "--api", "http://127.0.0.1:8000"],
+                  },
+                },
+              },
+          null,
+          2,
+        );
 
   const handleCopy = async () => {
     try {
@@ -117,7 +136,7 @@ export function QuickMcpModal({
       </div>
 
       <div className="quick-tabs" role="tablist" aria-label="MCP clients">
-        {(["claude", "cursor", "band"] as ClientKey[]).map((key) => (
+        {(["claude", "http", "cursor", "band"] as ClientKey[]).map((key) => (
           <button
             key={key}
             type="button"

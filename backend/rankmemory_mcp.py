@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import os
@@ -17,8 +18,6 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from dotenv import load_dotenv
-
-load_dotenv(BACKEND_DIR / ".env", override=False)
 
 from services import quick_flow  # noqa: E402
 
@@ -69,10 +68,17 @@ class QuickBridge:
         remote = await self._post("/api/v1/quick/scan", {"url": cleaned})
         if remote is not None:
             return remote
-        res = await quick_flow.scan_target(cleaned)
+        res = await asyncio.to_thread(self._scan_sync, cleaned)
+        return res
+
+    @staticmethod
+    def _scan_sync(cleaned: str) -> dict:
+        res = asyncio.run(quick_flow.scan_target(cleaned))
         res.pop("_html", None)
         res.pop("_robots_ok", None)
         res.pop("_sitemap_ok", None)
+        res.pop("_robots_txt", None)
+        res.pop("_llms_txt", None)
         res["history"] = quick_flow.get_history()
         return res
 
@@ -81,30 +87,32 @@ class QuickBridge:
         remote = await self._post("/api/v1/quick/fix-pack", {"url": cleaned})
         if remote is not None:
             return remote
-        return await quick_flow.generate_fix_pack(cleaned)
+        return await asyncio.to_thread(lambda: asyncio.run(quick_flow.generate_fix_pack(cleaned)))
 
     async def reset_demo(self) -> dict:
         remote = await self._post("/api/v1/quick/demo-site/reset")
         if remote is not None:
             return remote
-        html_text = quick_flow.reset_demo_html()
-        ev = quick_flow.evaluate_html_checks(html_text, quick_flow.DEMO_URL, robots_ok=True, sitemap_ok=False)
-        return {"status": "reset", "url": quick_flow.DEMO_URL, "score": ev["score"], "failing_count": ev["failing_count"]}
+        def _reset() -> dict:
+            html_text = quick_flow.reset_demo_html()
+            ev = quick_flow.evaluate_html_checks(html_text, quick_flow.DEMO_URL, robots_ok=True, sitemap_ok=False)
+            return {"status": "reset", "url": quick_flow.DEMO_URL, "score": ev["score"], "failing_count": ev["failing_count"]}
+        return await asyncio.to_thread(_reset)
 
     async def recall(self, domain: str) -> dict:
-        return quick_flow.recall_hindsight_for_domain(domain)
+        return await asyncio.to_thread(quick_flow.recall_hindsight_for_domain, domain)
 
     async def history(self, domain: str | None = None) -> dict:
         params = {"domain": domain} if domain else None
         remote = await self._get("/api/v1/quick/history", params=params)
         if remote is not None:
             return remote
-        return {"events": quick_flow.get_history(domain)}
+        return {"events": await asyncio.to_thread(quick_flow.get_history, domain)}
 
 
-def create_server(bridge: QuickBridge | None = None) -> FastMCP:
+def create_server(bridge: QuickBridge | None = None, *, streamable_http_path: str = "/") -> FastMCP:
     adapter = bridge or QuickBridge()
-    app = FastMCP("RankMemory")
+    app = FastMCP("RankMemory", streamable_http_path=streamable_http_path)
     read_hint = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
     write_hint = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 
@@ -119,6 +127,9 @@ def create_server(bridge: QuickBridge | None = None) -> FastMCP:
             "score": data.get("score"),
             "max_score": data.get("max_score"),
             "failing_count": data.get("failing_count"),
+            "ai_citation_score": data.get("ai_citation_score"),
+            "ai_citation_failing_checks": [c for c in data.get("ai_citation_checks", []) if not c.get("passed")],
+            "ai_citation_visibility": data.get("ai_citation_visibility"),
             "fetch_notice": data.get("fetch_notice"),
             "failing_checks": [c for c in data.get("checks", []) if not c.get("passed")],
             "blocked_tactics": (data.get("memory") or {}).get("blocked_tactics", []),
@@ -138,6 +149,9 @@ def create_server(bridge: QuickBridge | None = None) -> FastMCP:
             "score_before": data.get("score_before"),
             "score_after": data.get("score_after"),
             "score_delta": data.get("score_delta"),
+            "ai_citation_score_before": data.get("ai_citation_score_before"),
+            "ai_citation_score_after": data.get("ai_citation_score_after"),
+            "ai_citation_score_delta": data.get("ai_citation_score_delta"),
             "blocked_tactics": data.get("blocked_tactics"),
             "changes": data.get("changes"),
             "download_url": data.get("download_url"),
@@ -168,10 +182,23 @@ def create_server(bridge: QuickBridge | None = None) -> FastMCP:
 
 def main() -> None:
     logging.disable(logging.CRITICAL)
+    load_dotenv(BACKEND_DIR / ".env", override=False)
     parser = argparse.ArgumentParser(description="Universal RankMemory MCP Server")
     parser.add_argument("--api", default=_default_api(), help="Running RankMemory API base URL")
+    parser.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http", "sse"),
+        default="stdio",
+        help="MCP transport mode",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="HTTP/SSE bind host")
+    parser.add_argument("--port", type=int, default=8001, help="HTTP/SSE bind port")
     args = parser.parse_args()
-    create_server(QuickBridge(args.api)).run(transport="stdio")
+    srv = create_server(QuickBridge(args.api))
+    if args.transport != "stdio":
+        srv.settings.host = args.host
+        srv.settings.port = args.port
+    srv.run(transport=args.transport)
 
 
 if __name__ == "__main__":

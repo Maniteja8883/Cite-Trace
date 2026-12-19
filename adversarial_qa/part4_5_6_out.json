@@ -1,0 +1,141 @@
+{
+  "part4_memory": {
+    "bank_id_collisions": {
+      "apex": "rankmemory-test-a379a6f6eeafb9a5",
+      "www": "rankmemory-test-80fc0fb9266db7b8",
+      "upper_dot": "rankmemory-test-a379a6f6eeafb9a5",
+      "upper_slash": "ERR(ValueError): Invalid domain name",
+      "port_443": "ERR(ValueError): Invalid domain name",
+      "punycode": "rankmemory-test-a68c911480bb63ae",
+      "idn_unicode": "rankmemory-test-a68c911480bb63ae"
+    },
+    "provenance_forgery": {
+      "domain_mismatch": "REJECTED: Retrieved provenance conflicts with site",
+      "synthetic_in_live": "REJECTED: Memory scope mismatch",
+      "env_mismatch": "REJECTED: Retrieved provenance conflicts with environment"
+    },
+    "positive_summary_false_block_bug": {
+      "input_outcomes": [
+        "positive",
+        "positive"
+      ],
+      "falsely_triggered_blocked_tactics": [
+        "custom-pos-1",
+        "custom-pos-2"
+      ]
+    },
+    "memory_poison_cross_site": {
+      "outcome_api_status": 200,
+      "outcome_body": {
+        "experiment_id": "exp-3e2b3ead",
+        "bank_id": "rankmemory-test-954c99d39b2e4000",
+        "outcome": "negative",
+        "hindsight_synced": true
+      },
+      "site_b_blocked": []
+    }
+  },
+  "part5_api_ssrf_mcp_race": {
+    "api_fuzz": {
+      "malformed_json": {
+        "status": 422,
+        "body": "{\"error_code\":\"invalid_request\"}"
+      },
+      "oversized_url": {
+        "status": 422,
+        "body": "{\"error_code\":\"invalid_request\"}"
+      },
+      "null_byte_url": {
+        "status": 400,
+        "body": "{\"error\":\"Invalid website URL\"}"
+      },
+      "wrong_type_int": {
+        "status": 422,
+        "body": "{\"error_code\":\"invalid_request\"}"
+      },
+      "missing_url": {
+        "status": 422,
+        "body": "{\"error_code\":\"invalid_request\"}"
+      },
+      "huge_body_outcomes": {
+        "status": 422,
+        "body": "{\"error_code\":\"invalid_request\"}"
+      }
+    },
+    "ssrf": {
+      "http://127.0.0.1:8000/health": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected a fully qualified website domain"
+      },
+      "https://127.0.0.1:8000/": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected a fully qualified website domain"
+      },
+      "https://10.0.0.1/": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected a fully qualified website domain"
+      },
+      "https://169.254.169.254/latest/meta-data/": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected a fully qualified website domain"
+      },
+      "https://[::1]/": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected an HTTP(S) website URL without credentials"
+      },
+      "http://localhost:8000/health": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected a fully qualified website domain"
+      },
+      "file:///etc/passwd": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Enter a valid HTTP or HTTPS website URL."
+      },
+      "gopher://127.0.0.1:6379/_INFO": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Enter a valid HTTP or HTTPS website URL."
+      },
+      "ftp://example.com/file": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Enter a valid HTTP or HTTPS website URL."
+      },
+      "http://2130706433/": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected a fully qualified website domain"
+      },
+      "http://0x7f000001/": {
+        "status": 400,
+        "fetch_notice": null,
+        "error": "Expected a fully qualified website domain"
+      }
+    },
+    "concurrency_25_writes": {
+      "written": 25,
+      "persisted": 25
+    },
+    "secret_leaks_found": [],
+    "mcp_fuzz": {
+      "unknown_tool_isError": true,
+      "extra_arg_isError": false,
+      "null_url_isError": true
+    }
+  },
+  "part6_capability_limits": {
+    "10500_elements_4000_depth": {
+      "ok": true,
+      "elapsed_s": 0.076,
+      "score": 40
+    },
+    "rtl_arabic_word_count": 8
+  }
+}

@@ -51,6 +51,20 @@ export interface ScanResponse {
   passing_count: number;
   failing_count: number;
   checks: SeoCheck[];
+  ai_citation_score: number;
+  ai_citation_max_score: number;
+  ai_citation_passing_count: number;
+  ai_citation_failing_count: number;
+  ai_citation_checks: SeoCheck[];
+  ai_citation_visibility?: {
+    status: "available" | "unavailable";
+    engine_used: string | null;
+    queries_tested_count: number;
+    brand_mentioned_count: number | null;
+    domain_cited_count: number | null;
+    citation_rate: number | null;
+    note: string;
+  };
   extracted: {
     title: string;
     title_length: number;
@@ -97,6 +111,9 @@ export interface FixPackResponse {
   score_before: number;
   score_after: number;
   score_delta: number;
+  ai_citation_score_before: number;
+  ai_citation_score_after: number;
+  ai_citation_score_delta: number;
   blocked_tactics: BlockedTactic[];
   changes: Array<{
     check_id: string;
@@ -105,10 +122,13 @@ export interface FixPackResponse {
     after: string;
   }>;
   check_diffs: CheckDiff[];
+  ai_check_diffs?: CheckDiff[];
   checks_after: SeoCheck[];
+  ai_citation_checks_after?: SeoCheck[];
   hindsight_synced: boolean;
   download_url: string;
   patched_html_preview: string;
+  llms_txt_preview?: string;
   changes_md: string;
   recalled_memories: RecalledMemory[];
   history: HistoryEvent[];
@@ -116,6 +136,7 @@ export interface FixPackResponse {
 
 export interface McpConfigResponse {
   server_name: string;
+  http_mcp_url?: string;
   tools: string[];
   universal_config: Record<string, unknown>;
   macos_config: Record<string, unknown>;

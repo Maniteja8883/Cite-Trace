@@ -16,6 +16,7 @@ import socket
 import ssl
 import sys
 import threading
+import unicodedata
 from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 import zipfile
@@ -54,6 +55,7 @@ DEMO_DESC_GOOD = (
 
 _STATE_LOCK = threading.Lock()
 _FIX_PACK_CACHE: dict[str, dict] = {}
+_AUX_SIGNALS: dict[str, dict] = {}
 
 INITIAL_DEMO_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -124,6 +126,286 @@ CHECKS: tuple[CheckRule, ...] = (
     CheckRule("html_lang", "HTML lang attribute", 5, "technical"),
     CheckRule("robots_presence", "Indexable robots policy", 5, "technical"),
 )
+
+
+AI_CITATION_CHECKS: tuple[CheckRule, ...] = (
+    CheckRule("llms_txt_presence", "llms.txt AI discovery index", 20, "geo_citation"),
+    CheckRule("ai_crawler_access", "AI search bot crawl access", 20, "geo_citation"),
+    CheckRule("entity_json_ld", "Rich Schema.org entity graph", 20, "geo_citation"),
+    CheckRule("citable_qa_structure", "Extractable headings & answer depth", 15, "geo_citation"),
+    CheckRule("source_attribution", "Author, site name & canonical provenance", 15, "geo_citation"),
+    CheckRule("clean_extractable_text", "Semantic landmarks & extractable prose", 10, "geo_citation"),
+)
+
+_AI_BOT_AGENTS = ("gptbot", "oai-searchbot", "chatgpt-user", "claudebot", "perplexitybot", "google-extended")
+
+
+def _parse_blocked_ai_bots(robots_txt: str | None) -> list[str]:
+    if not robots_txt:
+        return []
+    blocked: list[str] = []
+    active_agents: list[str] = []
+    for raw_line in robots_txt.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line or ":" not in line:
+            continue
+        key, val = [part.strip().lower() for part in line.split(":", 1)]
+        if key == "user-agent":
+            active_agents.append(val)
+        elif key == "disallow" and val == "/":
+            for ag in active_agents:
+                if ag == "*" or ag in _AI_BOT_AGENTS:
+                    label = "All crawlers (*)" if ag == "*" else ag
+                    if label not in blocked:
+                        blocked.append(label)
+        elif key not in ("allow", "disallow", "crawl-delay"):
+            active_agents = []
+    return blocked
+
+
+def evaluate_ai_citation_checks(
+    html_text: str,
+    target_url: str,
+    domain: str,
+    *,
+    robots_txt: str | None = None,
+    llms_txt: str | None = None,
+) -> dict:
+    """Evaluate 6 deterministic AI citation & GEO/AEO readiness checks summing to 100 points."""
+    soup = BeautifulSoup(html_text, "html.parser")
+    head = soup.head or soup
+
+    def find_meta(attr_name: str, attr_val: str) -> str | None:
+        tag = head.find("meta", attrs={attr_name: re.compile(f"^{re.escape(attr_val)}$", re.I)})
+        if not tag:
+            return None
+        val = (tag.get("content") or "").strip()
+        return val or None
+
+    llms_clean = (llms_txt or "").strip()
+    llms_ok = len(llms_clean) >= 40 and not llms_clean.lower().startswith("<!doctype") and "<html" not in llms_clean[:120].lower()
+
+    blocked_bots = _parse_blocked_ai_bots(robots_txt)
+    meta_robots = (find_meta("name", "robots") or "").lower()
+    meta_block = any(flag in meta_robots for flag in ("noindex", "noai", "noimageai", "nosnippet"))
+    crawler_ok = (not blocked_bots) and (not meta_block)
+
+    ld_docs: list[dict] = []
+    for script in soup.find_all("script", type=re.compile(r"^application/ld\+json$", re.I)):
+        try:
+            raw_json = script.get_text().strip().removeprefix("<!--").removesuffix("-->")
+            parsed = json.loads(raw_json)
+            stack = [parsed]
+            while stack:
+                node = stack.pop()
+                if isinstance(node, list):
+                    stack.extend(node)
+                elif isinstance(node, dict):
+                    if "@type" in node:
+                        ld_docs.append(node)
+                    stack.extend(node.values())
+        except (ValueError, RecursionError):
+            continue
+
+    rich_entities = [
+        doc for doc in ld_docs
+        if (doc.get("name") or doc.get("headline")) and (doc.get("description") or doc.get("url") or doc.get("sameAs") or doc.get("mainEntity"))
+    ]
+    entity_types = sorted({
+        t for doc in ld_docs
+        for t in (doc.get("@type") if isinstance(doc.get("@type"), list) else [doc.get("@type")])
+        if isinstance(t, str)
+    })
+
+    canonical_tag = head.find("link", rel=lambda v: v and "canonical" in ([v] if isinstance(v, str) else v))
+    canonical_href = (canonical_tag.get("href") or "").strip() if canonical_tag else ""
+    canon_parsed = urlsplit(canonical_href) if canonical_href else None
+    canonical_valid = bool(canon_parsed and canon_parsed.scheme in ("http", "https") and canon_parsed.netloc)
+    author_meta = find_meta("name", "author") or find_meta("property", "article:author") or find_meta("property", "og:site_name")
+    ld_attribution = any(doc.get("author") or doc.get("publisher") or doc.get("name") for doc in rich_entities)
+    attribution_ok = bool(canonical_href and (author_meta or ld_attribution))
+
+    subheadings = [
+        " ".join(h.get_text(" ", strip=True).split())
+        for h in soup.find_all(["h2", "h3"])
+        if h.get_text(" ", strip=True)
+    ]
+    qa_headings = [h for h in subheadings if h.endswith("?")]
+
+    body_clone = BeautifulSoup(str(soup.body or soup), "html.parser")
+    for noise in body_clone.find_all(["script", "style", "noscript", "template"]):
+        noise.decompose()
+    visible_text = " ".join(body_clone.stripped_strings)
+    visible_words = len(re.findall(r"\b[^\W\d_]+\b", visible_text))
+    has_landmark = bool(soup.find(["main", "article"]))
+
+    qa_ok = visible_words >= 120 and len(subheadings) >= 2
+    extractable_ok = visible_words >= 60 and has_landmark
+
+    outcomes = {
+        "llms_txt_presence": (
+            llms_ok,
+            f"/llms.txt reachable ({len(llms_clean)} chars)" if llms_ok else "Missing /llms.txt at site root",
+            f"Publish https://{domain}/llms.txt with an authoritative entity summary and curated links (included in Fix Pack zip).",
+        ),
+        "ai_crawler_access": (
+            crawler_ok,
+            "AI search & citation bots permitted"
+            if crawler_ok
+            else f"Restricted: {', '.join(blocked_bots) or meta_robots}",
+            "Allow OAI-SearchBot, PerplexityBot, ClaudeBot, and GPTBot in robots.txt and avoid noai/nosnippet tags.",
+        ),
+        "entity_json_ld": (
+            bool(rich_entities),
+            f"Entity schema: {', '.join(entity_types)}"
+            if rich_entities
+            else ("Schema lacks name/description/url" if ld_docs else "No Schema.org JSON-LD entity graph found"),
+            "Embed JSON-LD Organization/WebSite schema with name, url, description (and FAQPage when Q&A headings exist).",
+        ),
+        "citable_qa_structure": (
+            qa_ok,
+            f"{visible_words} words, {len(subheadings)} H2/H3 subheadings ({len(qa_headings)} Q&A)",
+            "Add clear H2/H3 section headings (ideally question-style FAQ sections) above concise factual answers (120+ words).",
+        ),
+        "source_attribution": (
+            attribution_ok,
+            f"Canonical + attribution ({author_meta or 'JSON-LD publisher'})"
+            if attribution_ok
+            else "Missing canonical URL or author/og:site_name attribution",
+            "Include <link rel='canonical'>, <meta property='og:site_name'>, and <meta name='author'> so AI citations resolve provenance.",
+        ),
+        "clean_extractable_text": (
+            extractable_ok,
+            f"{visible_words} visible words; <main>/<article> {'present' if has_landmark else 'missing'}",
+            "Wrap primary page copy inside <main> or <article> with server-rendered HTML instead of script-only shells.",
+        ),
+    }
+
+    checks = []
+    score = 0
+    for rule in AI_CITATION_CHECKS:
+        passed, observed, rec = outcomes[rule.id]
+        earned = rule.weight if passed else 0
+        score += earned
+        checks.append({
+            "id": rule.id,
+            "label": rule.label,
+            "category": rule.category,
+            "weight": rule.weight,
+            "earned": earned,
+            "passed": passed,
+            "observed": observed,
+            "recommendation": None if passed else rec,
+        })
+
+    return {
+        "ai_citation_score": score,
+        "ai_citation_max_score": 100,
+        "ai_citation_passing_count": sum(1 for c in checks if c["passed"]),
+        "ai_citation_failing_count": sum(1 for c in checks if not c["passed"]),
+        "ai_citation_checks": checks,
+        "subheadings": subheadings[:12],
+        "qa_headings": qa_headings[:6],
+    }
+
+
+def build_llms_txt(domain: str, target_url: str, title: str, desc: str, html_text: str) -> str:
+    """Build a strictly grounded /llms.txt Markdown index from extracted page copy and links."""
+    soup = BeautifulSoup(html_text, "html.parser")
+    brand = title.split("—")[0].split("–")[0].split("|")[0].strip() or domain
+    lines = [
+        f"# {brand}",
+        "",
+        f"> {desc}",
+        "",
+        f"- Canonical URL: {target_url}",
+        f"- Domain: {domain}",
+        "",
+    ]
+    headings = [
+        " ".join(h.get_text(" ", strip=True).split())
+        for h in soup.find_all(["h1", "h2", "h3"])
+        if h.get_text(" ", strip=True)
+    ]
+    if headings:
+        lines.extend(["## Page Topics", ""])
+        seen_h: set[str] = set()
+        for h in headings[:8]:
+            if h not in seen_h:
+                seen_h.add(h)
+                lines.append(f"- {h}")
+        lines.append("")
+
+    links_seen: set[str] = set()
+    extracted_links: list[tuple[str, str]] = []
+    for a in soup.find_all("a", href=True):
+        href = (a.get("href") or "").strip()
+        if not href or href.startswith(("#", "mailto:", "javascript:", "tel:")):
+            continue
+        abs_url = urljoin(target_url, href)
+        parsed = urlsplit(abs_url)
+        if parsed.scheme in ("http", "https") and (parsed.hostname or "").lower().endswith(domain) and abs_url not in links_seen:
+            label = " ".join(a.get_text(" ", strip=True).split())[:80] or parsed.path or abs_url
+            links_seen.add(abs_url)
+            extracted_links.append((label, abs_url))
+        if len(extracted_links) >= 10:
+            break
+
+    if extracted_links:
+        lines.extend(["## Key Pages", ""])
+        for label, link in extracted_links:
+            lines.append(f"- [{label}]({link})")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+def build_robots_ai_txt(target_url: str, domain: str) -> str:
+    """Provide an explicit AI search & citation friendly robots.txt snippet."""
+    return "\n".join([
+        f"# AI Search & Citation Crawler Policy for {domain}",
+        "User-agent: OAI-SearchBot",
+        "Allow: /",
+        "",
+        "User-agent: ChatGPT-User",
+        "Allow: /",
+        "",
+        "User-agent: GPTBot",
+        "Allow: /",
+        "",
+        "User-agent: ClaudeBot",
+        "Allow: /",
+        "",
+        "User-agent: PerplexityBot",
+        "Allow: /",
+        "",
+        "User-agent: Google-Extended",
+        "Allow: /",
+        "",
+        "User-agent: *",
+        "Allow: /",
+        "",
+        f"Sitemap: https://{domain}/sitemap.xml",
+        "",
+    ])
+
+
+def _citation_visibility_status() -> dict:
+    """Report live answer-engine citation visibility status honestly without fabricating metrics."""
+    tavily_configured = bool((os.getenv("TAVILY_API_KEY") or "").strip())
+    return {
+        "status": "available" if tavily_configured else "unavailable",
+        "engine_used": "tavily" if tavily_configured else None,
+        "queries_tested_count": 0,
+        "brand_mentioned_count": None,
+        "domain_cited_count": None,
+        "citation_rate": None,
+        "note": (
+            "Live answer-engine probe enabled via TAVILY_API_KEY."
+            if tavily_configured
+            else "Live citation probing is disabled (no TAVILY_API_KEY configured). AI Citation Readiness checks above verify on-page schema, llms.txt, and AI bot access deterministically."
+        ),
+    }
 
 
 def _utc_now() -> str:
@@ -246,6 +528,8 @@ def evaluate_html_checks(
 
     canonical_tag = head.find("link", rel=lambda v: v and "canonical" in ([v] if isinstance(v, str) else v))
     canonical_href = (canonical_tag.get("href") or "").strip() if canonical_tag else ""
+    canon_parsed = urlsplit(canonical_href) if canonical_href else None
+    canonical_valid = bool(canon_parsed and canon_parsed.scheme in ("http", "https") and canon_parsed.netloc)
 
     ld_info = extract_json_ld(soup)
 
@@ -263,7 +547,12 @@ def evaluate_html_checks(
 
     viewport = find_meta("name", "viewport")
     html_lang = (soup.html.get("lang") or "").strip() if soup.html else ""
-    meta_robots = (find_meta("name", "robots") or "").lower()
+    meta_robots_list = [
+        (tag.get("content") or "").strip().lower()
+        for tag in head.find_all("meta", attrs={"name": re.compile("^robots$", re.I)})
+        if (tag.get("content") or "").strip()
+    ]
+    meta_robots = " ".join(meta_robots_list)
     noindex = "noindex" in meta_robots
 
     body_text = " ".join((soup.body or soup).stripped_strings)
@@ -308,8 +597,8 @@ def evaluate_html_checks(
             f"Add missing {', '.join(k for k, ok in [('og:title', og_title), ('og:description', og_desc), ('twitter:card', twitter_card or twitter_title)] if not ok)} tag(s) in <head>.",
         ),
         "canonical_url": (
-            bool(canonical_href),
-            canonical_href if canonical_href else "Missing <link rel='canonical'>",
+            canonical_valid,
+            canonical_href if canonical_valid else (f"Invalid relative/malformed canonical: {canonical_href}" if canonical_href else "Missing <link rel='canonical'>"),
             f"Add <link rel='canonical' href='{target_url}'> in <head>.",
         ),
         "mobile_viewport": (
@@ -459,7 +748,11 @@ def recall_hindsight_for_domain(domain: str) -> dict:
     for fact in recalled:
         txt = (fact.get("text") or "").lower()
         exp_id = fact.get("experiment_id") or ""
-        is_positive_fix = exp_id.startswith("fix-") or "seo score increase" in txt
+        is_positive_fix = (
+            fact.get("outcome") == "positive"
+            or exp_id.startswith("fix-")
+            or "seo score increase" in txt
+        )
         if exp_id == "exp-002" or (
             not is_positive_fix
             and (
@@ -572,76 +865,137 @@ def _record_fix_to_hindsight(domain: str, url: str, summary: str, score_before: 
         return False
 
 
-async def _read_bounded(resp: aiohttp.ClientResponse, limit: int) -> bytes:
+async def _read_bounded(resp: aiohttp.ClientResponse, limit: int) -> tuple[bytes, bool]:
     buf = bytearray()
+    truncated = False
     async for chunk in resp.content.iter_chunked(32768):
         buf.extend(chunk)
-        if len(buf) >= limit:
+        if len(buf) > limit:
+            truncated = True
             break
-    return bytes(buf[:limit])
+    return bytes(buf[:limit]), truncated
+
+
+def _decode_clean(raw: bytes, charset: str | None, truncated: bool) -> str:
+    enc = (charset or "utf-8").lower()
+    if truncated and "utf-8" in enc or (truncated and not charset):
+        trimmed = raw
+        while trimmed and (trimmed[-1] & 0xC0) == 0x80:
+            trimmed = trimmed[:-1]
+        if trimmed and (trimmed[-1] & 0x80):
+            # Drop incomplete multi-byte leading byte at truncation edge
+            trimmed = trimmed[:-1]
+        return trimmed.decode("utf-8", errors="replace")
+    return raw.decode(charset or "utf-8", errors="replace")
 
 
 async def _ssrf_safe_fetch_html(target_url: str) -> tuple[str, int, str | None, str, bool, bool]:
-    """Fetch public HTTPS HTML safely with DNS public-IP check and clear diagnostics."""
-    parsed = urlsplit(target_url)
-    host = parsed.hostname or ""
-    port = parsed.port or 443
+    """Fetch public HTTPS HTML safely with per-hop DNS public-IP check and clear diagnostics."""
     loop = asyncio.get_running_loop()
-    answers = await loop.getaddrinfo(host, port, family=socket.AF_UNSPEC, type=socket.SOCK_STREAM)
-    if not answers or any(not is_public_ip(a[4][0]) for a in answers):
-        raise ValueError("Target resolved to a private or non-public IP address.")
-
-    class _SafeResolver(aiohttp.abc.AbstractResolver):
-        async def resolve(self, h, p=0, family=socket.AF_UNSPEC):
-            return [
-                {
-                    "hostname": h,
-                    "host": addr[0],
-                    "port": p or port,
-                    "family": af,
-                    "proto": proto,
-                    "flags": socket.AI_NUMERICHOST,
-                }
-                for af, _, proto, _, addr in answers
-            ]
-
-        async def close(self):
-            pass
-
     tls_ctx = ssl.create_default_context(cafile=certifi.where())
-    connector = aiohttp.TCPConnector(resolver=_SafeResolver(), limit=2, ssl=tls_ctx)
     headers = {
         "User-Agent": "Mozilla/5.0 (compatible; RankMemoryBot/1.0; +https://rankmemory.local)",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
     timeout = aiohttp.ClientTimeout(total=10, connect=4)
-    async with aiohttp.ClientSession(connector=connector, trust_env=False, headers=headers, timeout=timeout) as session:
-        async with session.get(target_url, allow_redirects=True, max_redirects=4) as resp:
-            final_url = str(resp.url)
-            final_host = urlsplit(final_url).hostname or ""
-            final_answers = await loop.getaddrinfo(final_host, port, family=socket.AF_UNSPEC, type=socket.SOCK_STREAM)
-            if not final_answers or any(not is_public_ip(a[4][0]) for a in final_answers):
-                raise ValueError("Redirect target resolved to a non-public IP address.")
-            raw = await _read_bounded(resp, 2 * 1024 * 1024)
-            text = raw.decode(resp.charset or "utf-8", errors="replace")
-            sitemap_ok = False
-            robots_ok = True
-            try:
-                async with session.get(f"https://{final_host}/robots.txt", allow_redirects=False) as rb:
-                    if rb.status == 200:
-                        rb_text = (await _read_bounded(rb, 256 * 1024)).decode("utf-8", errors="replace")
-                        if re.search(r"User-agent:\s*\*\s*[\r\n]+Disallow:\s*/\s*$", rb_text, re.I | re.M):
-                            robots_ok = False
-                        if "sitemap:" in rb_text.lower():
-                            sitemap_ok = True
-                if not sitemap_ok:
-                    async with session.get(f"https://{final_host}/sitemap.xml", allow_redirects=False) as sm:
-                        sitemap_ok = sm.status == 200
-            except Exception:
-                pass
-            return text, resp.status, (
-                None if resp.status == 200 else f"HTTP {resp.status} returned; scanned available response HTML."
-            ), final_url, robots_ok, sitemap_ok
+
+    class _HopResolver(aiohttp.abc.AbstractResolver):
+        def __init__(self, expected_host: str, expected_port: int, resolved_answers):
+            self.expected_host = expected_host
+            self.expected_port = expected_port
+            self.resolved_answers = resolved_answers
+
+        async def resolve(self, h, p=0, family=socket.AF_UNSPEC):
+            if h.lower() != self.expected_host.lower():
+                raise ValueError("Unexpected host resolution attempted.")
+            return [
+                {
+                    "hostname": h,
+                    "host": addr[0],
+                    "port": p or self.expected_port,
+                    "family": af,
+                    "proto": proto,
+                    "flags": socket.AI_NUMERICHOST,
+                }
+                for af, _, proto, _, addr in self.resolved_answers
+            ]
+
+        async def close(self):
+            pass
+
+    async def _resolve_public(url_str: str):
+        p = urlsplit(url_str)
+        if p.scheme not in ("http", "https") or not p.hostname:
+            raise ValueError("Unsupported redirect scheme or host.")
+        h = p.hostname
+        prt = p.port or (443 if p.scheme == "https" else 80)
+        ans = await loop.getaddrinfo(h, prt, family=socket.AF_UNSPEC, type=socket.SOCK_STREAM)
+        if not ans or any(not is_public_ip(a[4][0]) for a in ans):
+            raise ValueError("Target or redirect resolved to a private or non-public IP address.")
+        return h, prt, ans
+
+    current_url = target_url
+    final_host = ""
+    final_port = 443
+    final_answers = None
+
+    for _hop in range(5):
+        hop_host, hop_port, hop_answers = await _resolve_public(current_url)
+        connector = aiohttp.TCPConnector(resolver=_HopResolver(hop_host, hop_port, hop_answers), limit=2, ssl=tls_ctx)
+        async with aiohttp.ClientSession(connector=connector, trust_env=False, headers=headers, timeout=timeout) as session:
+            async with session.get(current_url, allow_redirects=False) as resp:
+                if resp.status in (301, 302, 303, 307, 308):
+                    loc = resp.headers.get("Location")
+                    if not loc:
+                        raise ValueError(f"HTTP {resp.status} redirect missing Location header.")
+                    current_url = urljoin(str(resp.url), loc)
+                    continue
+                final_url = str(resp.url)
+                final_host, final_port, final_answers = hop_host, hop_port, hop_answers
+                ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                raw, truncated = await _read_bounded(resp, 2 * 1024 * 1024)
+                is_non_html = bool(ctype and not any(k in ctype for k in ("html", "xhtml", "text/plain")))
+                if is_non_html:
+                    text = ""
+                    notice = f"Non-HTML Content-Type ({ctype}) returned; skipped HTML parsing."
+                else:
+                    text = _decode_clean(raw, resp.charset, truncated)
+                    notice_parts = []
+                    if resp.status != 200:
+                        notice_parts.append(f"HTTP {resp.status} returned; scanned available response HTML.")
+                    if truncated:
+                        notice_parts.append("Response exceeded 2 MB fetch cap and was truncated cleanly; lower-page tags may be omitted.")
+                    notice = " ".join(notice_parts) if notice_parts else None
+                break
+    else:
+        raise ValueError("Exceeded maximum redirect hops (4).")
+
+    sitemap_ok = False
+    robots_ok = True
+    robots_txt_raw = ""
+    llms_txt_raw = ""
+    try:
+        aux_connector = aiohttp.TCPConnector(resolver=_HopResolver(final_host, final_port, final_answers), limit=2, ssl=tls_ctx)
+        async with aiohttp.ClientSession(connector=aux_connector, trust_env=False, headers=headers, timeout=timeout) as aux_sess:
+            async with aux_sess.get(f"https://{final_host}/robots.txt", allow_redirects=False) as rb:
+                if rb.status == 200:
+                    rb_bytes, _ = await _read_bounded(rb, 256 * 1024)
+                    robots_txt_raw = rb_bytes.decode("utf-8", errors="replace")
+                    if re.search(r"User-agent:\s*\*\s*[\r\n]+Disallow:\s*/\s*$", robots_txt_raw, re.I | re.M):
+                        robots_ok = False
+                    if "sitemap:" in robots_txt_raw.lower():
+                        sitemap_ok = True
+            if not sitemap_ok:
+                async with aux_sess.get(f"https://{final_host}/sitemap.xml", allow_redirects=False) as sm:
+                    sitemap_ok = sm.status == 200
+            async with aux_sess.get(f"https://{final_host}/llms.txt", allow_redirects=False) as lm:
+                if lm.status == 200:
+                    lm_bytes, _ = await _read_bounded(lm, 256 * 1024)
+                    llms_txt_raw = lm_bytes.decode("utf-8", errors="replace")
+    except Exception:
+        pass
+    _AUX_SIGNALS[final_url] = {"robots_txt": robots_txt_raw, "llms_txt": llms_txt_raw}
+    return text, resp.status, notice, final_url, robots_ok, sitemap_ok
 
 
 def _fallback_html_for_blocked_site(target_url: str, domain: str, notice: str) -> str:
@@ -662,8 +1016,16 @@ def _fallback_html_for_blocked_site(target_url: str, domain: str, notice: str) -
 """
 
 
+_HOMOGLYPH_MAP = str.maketrans({
+    "а": "a", "е": "e", "і": "i", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y",
+    "α": "a", "ε": "e", "ι": "i", "ο": "o", "ρ": "p", "τ": "t",
+})
+_STOPWORDS_SHORT = {"in", "on", "at", "to", "of", "by", "or", "an", "as", "is", "it", "be", "we", "us", "for", "and", "the"}
+
+
 def _avoid_keyword_stuffing(text: str) -> bool:
-    words = re.findall(r"[a-z0-9]{3,}", text.casefold())
+    normalized = unicodedata.normalize("NFKC", text).casefold().translate(_HOMOGLYPH_MAP)
+    words = [w for w in re.findall(r"[a-z0-9]{2,}", normalized) if w not in _STOPWORDS_SHORT]
     if not words:
         return True
     counts: dict[str, int] = {}
@@ -699,9 +1061,13 @@ async def _craft_seo_copy(domain: str, html_text: str, extracted: dict) -> tuple
     h1_text = (extracted.get("h1") or [domain])[0].replace("¶", "").strip()
 
     def _fit_title(raw_title: str) -> str:
-        t = " ".join(raw_title.strip().strip('"').split())
+        t = " ".join(raw_title.strip().strip('"').split()).rstrip("©®™ ")
         if len(t) > 60:
-            t = t[:60].rsplit(" ", 1)[0].rstrip(" -|—:,")
+            t = t[:60].rsplit(" ", 1)[0].rstrip(" -|—:,©®™")
+            parts = t.split()
+            while len(parts) > 4 and parts[-1].lower() in {"and", "or", "the", "a", "an", "of", "for", "with", "to", "in", "on"}:
+                parts.pop()
+            t = " ".join(parts).rstrip(" -|—:,")
         if len(t) < 50:
             suffix = f" | {domain}"
             if len(t) + len(suffix) <= 60:
@@ -713,23 +1079,24 @@ async def _craft_seo_copy(domain: str, html_text: str, extracted: dict) -> tuple
         return t[:60]
 
     def _fit_desc(raw_desc: str) -> str:
-        d = " ".join(raw_desc.strip().strip('"').split())
+        d = " ".join(raw_desc.strip().strip('"').split()).replace(" ,", ",").rstrip("©®™ ")
+        d = re.sub(r"[,\s]+©\.?$", ".", d).strip()
         if len(d) > 160:
             # Prefer a clean sentence end between 70 and 160 chars
             sentence_end = max(d.rfind(". ", 0, 161), d.rfind("! ", 0, 161))
             if sentence_end >= 70:
                 d = d[: sentence_end + 1].strip()
             else:
-                d = d[:159].rsplit(" ", 1)[0].rstrip(" ,;:-")
+                d = d[:159].rsplit(" ", 1)[0].rstrip(" ,;:-©®™")
                 dangling = {"for", "with", "and", "or", "to", "of", "in", "on", "by", "the", "a", "an", "as"}
                 parts = d.split()
                 while len(parts) > 5 and parts[-1].lower() in dangling:
                     parts.pop()
-                d = " ".join(parts).rstrip(" ,;:-") + "."
+                d = " ".join(parts).rstrip(" ,;:-©®™") + "."
         if len(d) < 85:
             d = f"{d.rstrip('.')} — Official guide and documentation at {domain}."
             if len(d) > 160:
-                d = d[:159].rsplit(" ", 1)[0].rstrip(" ,;:-") + "."
+                d = d[:159].rsplit(" ", 1)[0].rstrip(" ,;:-©®™") + "."
         return d
 
     try:
@@ -740,7 +1107,7 @@ async def _craft_seo_copy(domain: str, html_text: str, extracted: dict) -> tuple
             "CRITICAL RULE FROM HINDSIGHT MEMORY (exp-002): Do NOT repeat keywords or stuff phrases; "
             "keyword repetition previously dropped search ranking from position 18 to 25. "
             "FACTUALITY RULE: Use ONLY facts explicitly present in the provided page text or og_description. "
-            "Never mention 'Enable JavaScript', never invent numbers, country counts, statistics, or claims not in the input."
+            "Do NOT extrapolate unstated benefits (e.g., faster payments, warm slogans), numbers, country counts, or statistics."
         )
         schema = {
             "type": "object",
@@ -933,12 +1300,31 @@ def apply_seo_patches(
             })
 
     if "json_ld_schema" in failed_ids:
+        first_h1 = soup.find("h1")
+        h1_short = first_h1.get_text(" ", strip=True)[:36] if first_h1 and first_h1.get_text(" ", strip=True) else ""
+        split_brand = new_title.split("—")[0].split("–")[0].split("|")[0].strip()
+        if split_brand and len(split_brand) <= 36 and split_brand != new_title:
+            brand_clean = split_brand
+        elif h1_short and len(h1_short) <= 36:
+            brand_clean = h1_short
+        else:
+            brand_clean = domain.split(".")[0].capitalize()
         ld_obj = {
             "@context": "https://schema.org",
-            "@type": "WebSite",
-            "name": new_title.split("—")[0].strip(),
-            "url": target_url,
-            "description": new_desc,
+            "@graph": [
+                {
+                    "@type": "WebSite",
+                    "name": brand_clean,
+                    "url": target_url,
+                    "description": new_desc,
+                },
+                {
+                    "@type": "Organization",
+                    "name": brand_clean,
+                    "url": f"https://{domain}/",
+                    "description": new_desc,
+                },
+            ],
         }
         ld_tag = soup.new_tag("script", attrs={"type": "application/ld+json"})
         ld_tag.string = json.dumps(ld_obj, indent=2)
@@ -947,20 +1333,52 @@ def apply_seo_patches(
             "check_id": "json_ld_schema",
             "field": "<script type='application/ld+json'>",
             "before": "(missing)",
-            "after": "Added schema.org WebSite JSON-LD entity block",
+            "after": "Added schema.org WebSite + Organization JSON-LD entity graph",
         })
 
     if "robots_presence" in failed_ids:
-        robots_meta = head.find("meta", attrs={"name": re.compile("^robots$", re.I)})
-        if robots_meta and "noindex" in (robots_meta.get("content") or "").lower():
-            before_r = robots_meta.get("content")
-            robots_meta["content"] = "index, follow"
+        fixed_robots = []
+        for rm in head.find_all("meta", attrs={"name": re.compile("^robots$", re.I)}):
+            val = rm.get("content") or ""
+            if "noindex" in val.lower():
+                fixed_robots.append(val)
+                rm["content"] = "index, follow"
+        if fixed_robots:
             changes.append({
                 "check_id": "robots_presence",
                 "field": "<meta name='robots'>",
-                "before": before_r,
+                "before": ", ".join(fixed_robots),
                 "after": "index, follow",
             })
+
+    first_h1 = soup.find("h1")
+    h1_short = first_h1.get_text(" ", strip=True)[:36] if first_h1 and first_h1.get_text(" ", strip=True) else ""
+    split_brand = new_title.split("—")[0].split("–")[0].split("|")[0].strip()
+    if split_brand and len(split_brand) <= 36 and split_brand != new_title:
+        brand_name = split_brand
+    elif h1_short and len(h1_short) <= 36:
+        brand_name = h1_short
+    else:
+        brand_name = domain.split(".")[0].capitalize()
+    if not head.find("meta", attrs={"name": re.compile("^author$", re.I)}):
+        head.append(soup.new_tag("meta", attrs={"name": "author", "content": brand_name}))
+        changes.append({
+            "check_id": "source_attribution",
+            "field": "<meta name='author'>",
+            "before": "(missing)",
+            "after": brand_name,
+        })
+    if not head.find("meta", attrs={"property": re.compile("^og:site_name$", re.I)}):
+        head.append(soup.new_tag("meta", attrs={"property": "og:site_name", "content": brand_name}))
+        changes.append({
+            "check_id": "source_attribution_site",
+            "field": "<meta property='og:site_name'>",
+            "before": "(missing)",
+            "after": brand_name,
+        })
+
+    if "json_ld_schema" not in failed_ids and not extract_json_ld(soup).get("has_json_ld"):
+        pass
 
     return str(soup), changes
 
@@ -978,34 +1396,62 @@ async def scan_target(raw_url: str) -> dict:
         domain = DEMO_DOMAIN
         html_text = get_demo_html()
         mode = "live"
+        robots_txt_raw = "User-agent: *\nAllow: /\n"
+        llms_txt_raw = ""
     else:
         target_url, domain = normalize_public_url(raw_url)
         mode = "simulated"
         html_text = ""
+        robots_txt_raw = ""
+        llms_txt_raw = ""
         try:
             html_text, status, fetch_notice, final_url, robots_ok, sitemap_ok = await _ssrf_safe_fetch_html(target_url)
             target_url = final_url
+            aux = _AUX_SIGNALS.get(final_url) or {}
+            robots_txt_raw = aux.get("robots_txt", "")
+            llms_txt_raw = aux.get("llms_txt", "")
             if not html_text.strip():
-                fetch_notice = f"HTTP {status} returned empty HTML; generated diagnostic fallback."
+                if not fetch_notice:
+                    fetch_notice = f"HTTP {status} returned empty HTML; generated diagnostic fallback."
                 html_text = _fallback_html_for_blocked_site(target_url, domain, fetch_notice)
             else:
                 soup_check = BeautifulSoup(html_text, "html.parser")
                 visible_words = len(re.findall(r"\b[^\W\d_]+\b", " ".join((soup_check.body or soup_check).stripped_strings)))
                 if visible_words < 35 and not fetch_notice:
-                    fetch_notice = (
-                        f"Page appears JavaScript-rendered ({visible_words} static words); "
-                        "scored static shell and prepared Fix Pack from available head/HTML."
+                    has_spa_shell = bool(
+                        soup_check.find(id=re.compile(r"^(root|app|__next|__nuxt)$", re.I))
+                        or any(
+                            "enable javascript" in ns.get_text(" ", strip=True).lower()
+                            for ns in soup_check.find_all("noscript")
+                        )
                     )
+                    if has_spa_shell:
+                        fetch_notice = (
+                            f"Page appears JavaScript-rendered ({visible_words} static words); "
+                            "scored static shell and prepared Fix Pack from available head/HTML."
+                        )
+                    else:
+                        fetch_notice = (
+                            f"Minimal static HTML content ({visible_words} visible words); "
+                            "scored available markup and prepared Fix Pack."
+                        )
         except Exception as exc:
             fetch_notice = f"Crawler notice ({type(exc).__name__}: {str(exc)[:140]}). Generated Fix Pack from fallback HTML."
             html_text = _fallback_html_for_blocked_site(target_url, domain, fetch_notice)
 
         try:
-            raw_audit = await analyzer_audit(domain, 2)
+            raw_audit = await asyncio.wait_for(analyzer_audit(domain, 2), timeout=5.0)
         except Exception:
             raw_audit = None
 
     eval_result = evaluate_html_checks(html_text, target_url, robots_ok=robots_ok, sitemap_ok=sitemap_ok)
+    ai_eval = evaluate_ai_citation_checks(
+        html_text,
+        target_url,
+        domain,
+        robots_txt=robots_txt_raw,
+        llms_txt=llms_txt_raw,
+    )
     memory = await asyncio.to_thread(recall_hindsight_for_domain, domain)
 
     scan_id = f"scan_{uuid4().hex[:12]}"
@@ -1022,21 +1468,31 @@ async def scan_target(raw_url: str) -> dict:
         "passing_count": eval_result["passing_count"],
         "failing_count": eval_result["failing_count"],
         "checks": eval_result["checks"],
+        "ai_citation_score": ai_eval["ai_citation_score"],
+        "ai_citation_max_score": ai_eval["ai_citation_max_score"],
+        "ai_citation_passing_count": ai_eval["ai_citation_passing_count"],
+        "ai_citation_failing_count": ai_eval["ai_citation_failing_count"],
+        "ai_citation_checks": ai_eval["ai_citation_checks"],
+        "ai_citation_visibility": _citation_visibility_status(),
         "extracted": eval_result["extracted"],
         "memory": memory,
         "raw_audit_json": raw_audit,
         "_html": html_text,
         "_robots_ok": robots_ok,
         "_sitemap_ok": sitemap_ok,
+        "_robots_txt": robots_txt_raw,
+        "_llms_txt": llms_txt_raw,
     }
 
 
 async def generate_fix_pack(raw_url: str) -> dict:
-    """Apply SEO fixes (live on demo site, sandboxed copy on external sites) and re-scan."""
+    """Apply SEO + AI citation fixes (live on demo site, sandboxed copy on external sites) and re-scan."""
     scan = await scan_target(raw_url)
     html_before = scan.pop("_html")
     robots_ok = scan.pop("_robots_ok")
     sitemap_ok = scan.pop("_sitemap_ok")
+    robots_txt_before = scan.pop("_robots_txt", "")
+    llms_txt_before = scan.pop("_llms_txt", "")
 
     new_title, new_desc, model_used = await _craft_seo_copy(scan["domain"], html_before, scan["extracted"])
     patched_html, changes = apply_seo_patches(
@@ -1048,20 +1504,67 @@ async def generate_fix_pack(raw_url: str) -> dict:
         checks_before=scan["checks"],
     )
 
+    llms_txt_out = build_llms_txt(scan["domain"], scan["url"], new_title, new_desc, html_before)
+    robots_ai_out = build_robots_ai_txt(scan["url"], scan["domain"])
+    llms_ok_before = len((llms_txt_before or "").strip()) >= 40
+    if not llms_ok_before:
+        changes.append({
+            "check_id": "llms_txt_presence",
+            "field": "/llms.txt (bundle)",
+            "before": "(missing)",
+            "after": f"Generated grounded llms.txt ({len(llms_txt_out)} chars)",
+        })
+    if _parse_blocked_ai_bots(robots_txt_before) or not robots_txt_before.strip():
+        changes.append({
+            "check_id": "ai_crawler_access",
+            "field": "/robots-ai.txt (bundle)",
+            "before": "No explicit AI crawler directives" if not robots_txt_before.strip() else "Restricted AI bot rules",
+            "after": "Explicit Allow rules for OAI-SearchBot, GPTBot, ClaudeBot, PerplexityBot",
+        })
+
     if scan["is_demo_site"]:
         set_demo_html(patched_html)
         live_html = get_demo_html()
         rescan = evaluate_html_checks(live_html, scan["url"], robots_ok=robots_ok, sitemap_ok=sitemap_ok)
+        ai_rescan = evaluate_ai_citation_checks(
+            live_html,
+            scan["url"],
+            scan["domain"],
+            robots_txt=robots_ai_out,
+            llms_txt=llms_txt_out,
+        )
         disclaimer = "Applied live to the controlled NovaDeploy demo site and re-scanned."
     else:
         rescan = evaluate_html_checks(patched_html, scan["url"], robots_ok=robots_ok, sitemap_ok=sitemap_ok)
-        disclaimer = "Simulated on staging copy. Deploy the fix pack to make it live."
+        ai_rescan = evaluate_ai_citation_checks(
+            patched_html,
+            scan["url"],
+            scan["domain"],
+            robots_txt=robots_ai_out,
+            llms_txt=llms_txt_out,
+        )
+        disclaimer = "Simulated on staging copy. Deploy index.patched.html, llms.txt, and robots-ai.txt to make it live."
 
     before_map = {c["id"]: c for c in scan["checks"]}
     check_diffs = []
     for after_c in rescan["checks"]:
         before_c = before_map[after_c["id"]]
         check_diffs.append({
+            "id": after_c["id"],
+            "label": after_c["label"],
+            "weight": after_c["weight"],
+            "passed_before": before_c["passed"],
+            "passed_after": after_c["passed"],
+            "changed": before_c["passed"] != after_c["passed"],
+            "observed_before": before_c["observed"],
+            "observed_after": after_c["observed"],
+        })
+
+    ai_before_map = {c["id"]: c for c in scan["ai_citation_checks"]}
+    ai_check_diffs = []
+    for after_c in ai_rescan["ai_citation_checks"]:
+        before_c = ai_before_map[after_c["id"]]
+        ai_check_diffs.append({
             "id": after_c["id"],
             "label": after_c["label"],
             "weight": after_c["weight"],
@@ -1085,10 +1588,15 @@ async def generate_fix_pack(raw_url: str) -> dict:
         "score_before": scan["score"],
         "score_after": rescan["score"],
         "score_delta": rescan["score"] - scan["score"],
+        "ai_citation_score_before": scan["ai_citation_score"],
+        "ai_citation_score_after": ai_rescan["ai_citation_score"],
+        "ai_citation_score_delta": ai_rescan["ai_citation_score"] - scan["ai_citation_score"],
         "blocked_tactics": scan["memory"]["blocked_tactics"],
         "changes": changes,
         "check_diffs": check_diffs,
+        "ai_check_diffs": ai_check_diffs,
         "checks_after": rescan["checks"],
+        "ai_citation_checks_after": ai_rescan["ai_citation_checks"],
     }
 
     changes_md_lines = [
@@ -1097,6 +1605,7 @@ async def generate_fix_pack(raw_url: str) -> dict:
         f"- **Target URL:** {scan['url']}",
         f"- **Execution Mode:** `{scan['mode'].upper()}` — {disclaimer}",
         f"- **Deterministic SEO Score:** **{scan['score']} → {rescan['score']}** (+{rescan['score'] - scan['score']})",
+        f"- **AI Citation Readiness Score:** **{scan['ai_citation_score']} → {ai_rescan['ai_citation_score']}** (+{ai_rescan['ai_citation_score'] - scan['ai_citation_score']})",
         f"- **Generated At:** {timestamp}",
         f"- **Metadata Author:** `{model_used}`",
         "",
@@ -1105,7 +1614,7 @@ async def generate_fix_pack(raw_url: str) -> dict:
     ]
     for b in scan["memory"]["blocked_tactics"]:
         changes_md_lines.append(f"- **Blocked `{b['tactic']}` (`{b['experiment_id']}`):** {b['reason']}")
-    changes_md_lines.extend(["", "## Applied HTML Changes (Before → After)", ""])
+    changes_md_lines.extend(["", "## Applied SEO & AI Citation Changes (Before → After)", ""])
     if changes:
         changes_md_lines.append("| Check | Target | Before | After |")
         changes_md_lines.append("| :--- | :--- | :--- | :--- |")
@@ -1114,14 +1623,18 @@ async def generate_fix_pack(raw_url: str) -> dict:
             a_val = str(ch["after"]).replace("|", "\\|")
             changes_md_lines.append(f"| `{ch['check_id']}` | `{ch['field']}` | {b_val} | {a_val} |")
     else:
-        changes_md_lines.append("All HTML-level checks already passed. See `rescan-report.json` for server-level items (such as `sitemap.xml`).")
+        changes_md_lines.append("All HTML-level checks already passed. See `rescan-report.json` for server-level items.")
 
+    changes_md_lines.extend([
+        "",
+        "## AI Citation Readiness Assets Included",
+        "",
+        "- `llms.txt`: Deploy at `https://" + scan["domain"] + "/llms.txt` for LLM/search retrieval indexing.",
+        "- `robots-ai.txt`: Merge AI search bot `Allow` rules into `/robots.txt` so `OAI-SearchBot`, `PerplexityBot`, `ClaudeBot`, and `GPTBot` can cite your content.",
+    ])
     if not sitemap_ok:
         changes_md_lines.extend([
-            "",
-            "## Server-Side Action Needed (Not Editable Inside HTML)",
-            "",
-            "- Publish `/sitemap.xml` at your site root (sample `sitemap.xml` included in this archive) and reference it in `robots.txt`.",
+            "- `sitemap.xml`: Publish at `https://" + scan["domain"] + "/sitemap.xml` and reference it in `robots.txt`.",
         ])
 
     changes_md = "\n".join(changes_md_lines) + "\n"
@@ -1136,7 +1649,7 @@ async def generate_fix_pack(raw_url: str) -> dict:
         _record_fix_to_hindsight,
         scan["domain"],
         scan["url"],
-        f"Applied SEO Fix Pack ({len(changes)} changes)",
+        f"Applied SEO + AI Citation Fix Pack ({len(changes)} changes)",
         scan["score"],
         rescan["score"],
     )
@@ -1146,9 +1659,16 @@ async def generate_fix_pack(raw_url: str) -> dict:
         "url": scan["url"],
         "domain": scan["domain"],
         "mode": scan["mode"],
-        "change": f"{len(changes)} SEO fixes applied (blocked keyword_repetition via exp-002)" if changes else "Re-scan verified",
+        "change": (
+            f"{len(changes)} fixes applied (SEO {scan['score']}→{rescan['score']}, "
+            f"AI {scan['ai_citation_score']}→{ai_rescan['ai_citation_score']})"
+            if changes
+            else "Re-scan verified"
+        ),
         "score_before": scan["score"],
         "score_after": rescan["score"],
+        "ai_score_before": scan["ai_citation_score"],
+        "ai_score_after": ai_rescan["ai_citation_score"],
         "timestamp": timestamp,
         "hindsight_synced": hindsight_synced,
     }
@@ -1159,6 +1679,8 @@ async def generate_fix_pack(raw_url: str) -> dict:
     entry = {
         "domain": scan["domain"],
         "patched_html": patched_html,
+        "llms_txt": llms_txt_out,
+        "robots_ai_txt": robots_ai_out,
         "changes_md": changes_md,
         "rescan_report": rescan_report,
         "sitemap_xml": sitemap_xml if not sitemap_ok else None,
@@ -1171,6 +1693,7 @@ async def generate_fix_pack(raw_url: str) -> dict:
         "hindsight_synced": hindsight_synced,
         "download_url": f"/api/v1/quick/fix-packs/{pack_id}.zip",
         "patched_html_preview": patched_html[:6000],
+        "llms_txt_preview": llms_txt_out[:2500],
         "changes_md": changes_md,
         "recalled_memories": scan["memory"]["recalled_memories"],
         "history": get_history(),
@@ -1192,6 +1715,10 @@ def build_fix_pack_zip(pack_id: str) -> tuple[bytes, str] | None:
         zf.writestr("index.patched.html", entry["patched_html"])
         zf.writestr("CHANGES.md", entry["changes_md"])
         zf.writestr("rescan-report.json", json.dumps(entry["rescan_report"], indent=2))
+        if entry.get("llms_txt"):
+            zf.writestr("llms.txt", entry["llms_txt"])
+        if entry.get("robots_ai_txt"):
+            zf.writestr("robots-ai.txt", entry["robots_ai_txt"])
         if entry.get("sitemap_xml"):
             zf.writestr("sitemap.xml", entry["sitemap_xml"])
     filename = f"rankmemory-fix-pack-{entry['domain']}.zip"

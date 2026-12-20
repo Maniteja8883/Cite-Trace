@@ -2,8 +2,9 @@
 
 import hashlib
 import json
+import re
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from hindsight_client import Hindsight, RetainResponse
 
@@ -17,6 +18,90 @@ from services.memory_router import DataMode, MemoryScope
 _ISSUE_FIELDS = (
     "issue_id", "affected_url", "category", "severity", "title", "extracted_value", "evidence", "source",
 )
+
+DO_NOT_DO_PREFIX = "DO_NOT_DO (failed before): "
+KNOWN_GOOD_PREFIX = "KNOWN_GOOD: "
+_FIX_ID_RE = re.compile(r"\bfix-[a-f0-9]{4,}\b", re.I)
+
+
+def classify_memory_polarity(
+    text: str,
+    metadata: dict[str, Any] | None = None,
+    tags: list[str] | None = None,
+) -> Literal["negative", "positive", "neutral"]:
+    """Classify recalled memory polarity from metadata, structured JSON, or outcome phrasing."""
+    stripped = (text or "").strip()
+    if stripped.startswith(DO_NOT_DO_PREFIX):
+        return "negative"
+    if stripped.startswith(KNOWN_GOOD_PREFIX):
+        return "positive"
+
+    meta = metadata or {}
+    meta_outcome = str(meta.get("outcome") or "").strip().lower()
+    meta_exp = str(meta.get("experiment_id") or "").strip().lower()
+
+    json_outcome = ""
+    json_exp = ""
+    if stripped.startswith("{"):
+        try:
+            parsed = json.loads(stripped)
+            if isinstance(parsed, dict):
+                json_outcome = str(parsed.get("outcome") or "").strip().lower()
+                json_exp = str(parsed.get("experiment_id") or "").strip().lower()
+        except (TypeError, ValueError):
+            pass
+
+    lower = stripped.lower()
+    # Explicit negative metadata or seeded failure id always stays negative.
+    if meta_outcome == "negative" or json_outcome == "negative" or meta_exp == "exp-002" or json_exp == "exp-002":
+        return "negative"
+
+    # Explicit positive fix metadata or score-increase records stay positive even if prose mentions blocked tactics.
+    if (
+        meta_outcome == "positive"
+        or json_outcome == "positive"
+        or meta_exp.startswith("fix-")
+        or json_exp.startswith("fix-")
+        or bool(_FIX_ID_RE.search(lower))
+        or "seo score increase" in lower
+        or "deterministic rescan score" in lower
+    ):
+        return "positive"
+
+    if any(
+        marker in lower
+        for marker in (
+            "exp-002",
+            "negative outcome",
+            "declined",
+            "score drop",
+            "lowered score",
+            "dropped search position",
+            "dropped rank",
+            "ranking drop",
+        )
+    ):
+        return "negative"
+
+    return "neutral"
+
+
+def tag_memory_polarity(
+    text: str,
+    metadata: dict[str, Any] | None = None,
+    tags: list[str] | None = None,
+) -> tuple[str, Literal["negative", "positive", "neutral"]]:
+    """Attach a machine-readable polarity prefix to recalled positive/negative outcomes."""
+    polarity = classify_memory_polarity(text, metadata, tags)
+    if polarity == "negative":
+        if (text or "").startswith(DO_NOT_DO_PREFIX):
+            return text, "negative"
+        return f"{DO_NOT_DO_PREFIX}{text}", "negative"
+    if polarity == "positive":
+        if (text or "").startswith(KNOWN_GOOD_PREFIX):
+            return text, "positive"
+        return f"{KNOWN_GOOD_PREFIX}{text}", "positive"
+    return text, "neutral"
 
 
 def missing_bank(error, bank_id: str) -> bool:
@@ -155,6 +240,9 @@ class MemoryService:
         environment = "test" if scope.test_mode else "live"
         if meta.get("environment", environment) != environment:
             raise PermissionError("Retrieved provenance conflicts with environment")
+        tagged_text, _ = tag_memory_polarity(fact.text, meta, fact.tags)
+        if tagged_text != fact.text:
+            return fact.model_copy(update={"text": tagged_text})
         return fact
 
     def recall_structured(self, bank_id: str, query: str) -> MemoryRecall:

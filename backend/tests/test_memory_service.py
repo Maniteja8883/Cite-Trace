@@ -179,3 +179,29 @@ class RoutingTests(unittest.TestCase):
         receipt = self.service.retain(bank, "Unverified test note", "note-1")
         self.assertTrue(receipt.success)
         self.assertEqual(self.client.retain.call_args.kwargs["metadata"]["environment"], "test")
+
+    def test_fact_tags_outcome_polarity_prefixes(self):
+        scoped = MemoryService(MemoryScope("acmecloud.io"), client=self.client)
+        neg = RecallResult(
+            id="neg-1",
+            text="Repeating keywords pushed rank from 18 to 25",
+            tags=["optimization_outcome", "synthetic"],
+            metadata={"domain": "acmecloud.io", "experiment_id": "exp-002", "outcome": "negative", "environment": "test"},
+        )
+        pos_with_blocked_phrase = RecallResult(
+            id="pos-1",
+            text="Applied Fix Pack cleanly; safeguard: Blocked keyword_repetition",
+            tags=["optimization_outcome", "synthetic"],
+            metadata={"domain": "acmecloud.io", "experiment_id": "fix-1234abcd", "outcome": "positive", "environment": "test"},
+        )
+        neutral = RecallResult(
+            id="neu-1",
+            text="Scanned homepage header once",
+            tags=["audit_observation", "synthetic"],
+            metadata={"domain": "acmecloud.io", "environment": "test"},
+        )
+        self.client.recall.return_value = RecallResponse(results=[neg, pos_with_blocked_phrase, neutral])
+        res = scoped.recall_structured(TEST, "seo")
+        self.assertTrue(res.results[0].text.startswith("DO_NOT_DO (failed before): "))
+        self.assertTrue(res.results[1].text.startswith("KNOWN_GOOD: "))
+        self.assertEqual(res.results[2].text, "Scanned homepage header once")

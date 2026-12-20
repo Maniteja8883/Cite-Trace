@@ -128,6 +128,8 @@ async def quick_scan(body: UrlInput):
 async def quick_fix_pack(body: UrlInput):
     try:
         return await quick_flow.generate_fix_pack(body.url)
+    except quick_flow.BlockedTacticViolationError as exc:
+        return JSONResponse({"error": str(exc), "error_code": "blocked_tactic_violation"}, status_code=422)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
